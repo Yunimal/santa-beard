@@ -1,19 +1,26 @@
 "use client";
+import { Suspense } from "react";
 import { Canvas } from "@react-three/fiber";
-import { OrbitControls, Float } from "@react-three/drei";
+import { OrbitControls, Float, Environment, ContactShadows } from "@react-three/drei";
+import { Santa } from "@/components/Santa";
 
 export default function Home() {
   return (
     <div style={{ width: "100vw", height: "100vh", background: "#fffbea" }}>
       <Canvas camera={{ position: [0, 0, 5] }}>
-        <ambientLight intensity={0.6} />
-        <directionalLight position={[3, 5, 2]} intensity={1.2} />
-        <Float speed={2} floatIntensity={1}>
-          <mesh>
-            <sphereGeometry args={[1, 64, 64]} />
-            <meshStandardMaterial color="pink" />
-          </mesh>
-        </Float>
+        <Environment preset="studio" />
+        <Suspense fallback={null}>
+          <Float speed={1.5} floatIntensity={0.6} floatingRange={[-0.1, 0.1]}>
+            <Santa />
+          </Float>
+          <ContactShadows
+            position={[0, -2.2, 0]}
+            opacity={0.35}
+            scale={6}
+            blur={2.5}
+            far={3}
+          />
+        </Suspense>
         <OrbitControls />
       </Canvas>
     </div>
