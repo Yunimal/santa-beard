@@ -5,7 +5,9 @@ import * as THREE from "three";
 
 useGLTF.preload("/models/santa-head.glb");
 
-export function Santa() {
+export type Expression = "idle" | "frown" | "pain" | "happy";
+
+export function Santa({ expression = "idle" }: { expression?: Expression }) {
   const { scene } = useGLTF("/models/santa-head.glb");
 
   const head = useMemo(() => {

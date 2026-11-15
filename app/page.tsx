@@ -1,17 +1,21 @@
 "use client";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls, Float, Environment, ContactShadows } from "@react-three/drei";
-import { Santa } from "@/components/Santa";
+import { Santa, Expression } from "@/components/Santa";
+import { DevPanel } from "@/components/DevPanel";
 
 export default function Home() {
+  const [expression, setExpression] = useState<Expression>("idle");
+
   return (
     <div style={{ width: "100vw", height: "100vh", background: "#fffbea" }}>
+      <DevPanel expression={expression} onSelect={setExpression} />
       <Canvas camera={{ position: [0, 0, 5] }}>
         <Environment preset="studio" />
         <Suspense fallback={null}>
           <Float speed={1.5} floatIntensity={0.6} floatingRange={[-0.1, 0.1]}>
-            <Santa />
+            <Santa expression={expression} />
           </Float>
           <ContactShadows
             position={[0, -2.2, 0]}
