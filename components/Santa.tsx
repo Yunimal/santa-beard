@@ -16,17 +16,34 @@ useGLTF.preload("/models/santa-head.glb");
 const FACE = { x: -0.07 };
 
 // ─── 볼터치 셰이더 조각 ──────────────────────────────────────────────────────
-// 텍스처 색의 "분홍도"(r이 g+b 평균보다 얼마나 강한지)를 마스크로 사용
+// 로컬 좌표(x, y) 기반 타원 마스크 + 법선 z 기반 정면 클리핑
+const VARY_DECL = `
+varying vec3 vLocalPos;
+varying vec3 vLocalNormal;
+`;
 const FRAG_DECL = `
 uniform float uBlushStrength;
-uniform float uBlushThreshold;
 uniform vec3  uBlushColor;
+uniform vec2  uBlushCenter;
+uniform float uBlushRadiusX;
+uniform float uBlushRadiusY;
+uniform float uBlushSoftness;
 `;
 const FRAG_INJECT = `
 {
-  float redness = max(0.0, diffuseColor.r - (diffuseColor.g + diffuseColor.b) * 0.5);
-  float mask    = smoothstep(uBlushThreshold, uBlushThreshold + 0.08, redness);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uBlushColor, mask * uBlushStrength);
+  if (uBlushStrength > 0.0) {
+    float frontFace = smoothstep(0.0, 0.3, vLocalNormal.z);
+    vec2 posXY   = vLocalPos.xy;
+    vec2 centerL = vec2(-uBlushCenter.x, uBlushCenter.y);
+    vec2 centerR = vec2( uBlushCenter.x, uBlushCenter.y);
+    vec2 radii   = vec2(uBlushRadiusX, uBlushRadiusY);
+    float distL  = length((posXY - centerL) / radii);
+    float distR  = length((posXY - centerR) / radii);
+    float dist   = min(distL, distR);
+    float inner  = 1.0 - uBlushSoftness;
+    float mask   = (1.0 - smoothstep(inner, 1.0, dist)) * frontFace;
+    diffuseColor.rgb = mix(diffuseColor.rgb, uBlushColor, mask * uBlushStrength);
+  }
 }
 `;
 // ────────────────────────────────────────────────────────────────────────────
@@ -40,9 +57,12 @@ export function Santa({ expression = "idle" }: { expression?: Expression }) {
 
   // 셰이더 uniforms — useMemo로 한 번만 생성, SantaCheeks가 매 프레임 .value를 갱신
   const blushUniforms: BlushUniforms = useMemo(() => ({
-    uBlushStrength:  { value: 0.3 },
-    uBlushThreshold: { value: 0.15 },
-    uBlushColor:     { value: new THREE.Color("#ff7777") },
+    uBlushStrength: { value: 0 },
+    uBlushColor:    { value: new THREE.Color("#ff7777") },
+    uBlushCenter:   { value: new THREE.Vector2(0.12, 0.34) },
+    uBlushRadiusX:  { value: 0.10 },
+    uBlushRadiusY:  { value: 0.065 },
+    uBlushSoftness: { value: 0.5 },
   }), []);
 
   const head = useMemo(() => {
@@ -64,15 +84,22 @@ export function Santa({ expression = "idle" }: { expression?: Expression }) {
         // uniforms 주입 — 같은 객체 참조를 공유하므로 .value 갱신이 즉시 반영됨
         Object.assign(shader.uniforms, blushUniforms);
 
-        // 프래그먼트: map_fragment 직후 텍스처 분홍도 기반으로 diffuseColor 물들이기
-        shader.fragmentShader = FRAG_DECL + shader.fragmentShader;
+        // 버텍스: 로컬 좌표·법선을 varying으로 전달
+        shader.vertexShader = VARY_DECL + shader.vertexShader;
+        shader.vertexShader = shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\nvLocalPos = position;\nvLocalNormal = normal;"
+        );
+
+        // 프래그먼트: map_fragment 직후 위치 기반 타원 마스크로 볼터치
+        shader.fragmentShader = VARY_DECL + FRAG_DECL + shader.fragmentShader;
         shader.fragmentShader = shader.fragmentShader.replace(
           "#include <map_fragment>",
           `#include <map_fragment>\n${FRAG_INJECT}`
         );
       };
 
-      mat.customProgramCacheKey = () => "santa-blush-v2";
+      mat.customProgramCacheKey = () => "santa-blush-v3";
       mesh.material = mat;
     });
     return c;

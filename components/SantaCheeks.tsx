@@ -7,14 +7,21 @@ import { type Expression, EXPR } from "./santaExpressions";
 
 // Santa.tsx가 head material에 주입하는 uniforms — 여기서 매 프레임 업데이트
 export type BlushUniforms = {
-  uBlushStrength:  { value: number };
-  uBlushThreshold: { value: number };
-  uBlushColor:     { value: THREE.Color };
+  uBlushStrength: { value: number };
+  uBlushColor:    { value: THREE.Color };
+  uBlushCenter:   { value: THREE.Vector2 };
+  uBlushRadiusX:  { value: number };
+  uBlushRadiusY:  { value: number };
+  uBlushSoftness: { value: number };
 };
 
 const BLUSH = {
-  threshold: 0.15,
   color:     "#ff7777",
+  centerX:   0.12,
+  centerY:   0.34,
+  radiusX:   0.10,
+  radiusY:   0.065,
+  softness:  0.5,
 };
 
 export function SantaCheeks({
@@ -24,10 +31,14 @@ export function SantaCheeks({
   expression: Expression;
   uniforms: BlushUniforms;
 }) {
-  const { blushThreshold, blushMax, blushColor } = useControls("볼터치", {
-    blushThreshold: { value: BLUSH.threshold, min: 0.0, max: 0.5, step: 0.005, label: "마스크 기준값" },
-    blushMax:       { value: 1.0,             min: 0.0, max: 2.0, step: 0.05,  label: "진하기" },
-    blushColor:     { value: BLUSH.color,                                        label: "색" },
+  const { blushMax, blushColor, blushCenterX, blushCenterY, blushRadiusX, blushRadiusY, blushSoftness } = useControls("볼터치", {
+    blushMax:      { value: 1.0,           min: 0.0,  max: 2.0,  step: 0.05,  label: "진하기" },
+    blushColor:    { value: BLUSH.color,                                        label: "색" },
+    blushCenterX:  { value: BLUSH.centerX, min: 0.0,  max: 0.3,  step: 0.005, label: "볼 중심 X" },
+    blushCenterY:  { value: BLUSH.centerY, min: 0.1,  max: 0.6,  step: 0.005, label: "볼 중심 Y" },
+    blushRadiusX:  { value: BLUSH.radiusX, min: 0.01, max: 0.3,  step: 0.005, label: "가로 반경" },
+    blushRadiusY:  { value: BLUSH.radiusY, min: 0.01, max: 0.2,  step: 0.005, label: "세로 반경" },
+    blushSoftness: { value: BLUSH.softness, min: 0.0, max: 1.0,  step: 0.05,  label: "softness" },
   });
 
   const opacity = useRef(EXPR["idle"].blushOpacity);
@@ -37,9 +48,12 @@ export function SantaCheeks({
     const t = 1 - Math.exp(-15 * delta);
     opacity.current += (target - opacity.current) * t;
 
-    uniforms.uBlushStrength.value  = opacity.current * blushMax;
-    uniforms.uBlushThreshold.value = blushThreshold;
+    uniforms.uBlushStrength.value = opacity.current * blushMax;
     uniforms.uBlushColor.value.set(blushColor);
+    uniforms.uBlushCenter.value.set(blushCenterX, blushCenterY);
+    uniforms.uBlushRadiusX.value  = blushRadiusX;
+    uniforms.uBlushRadiusY.value  = blushRadiusY;
+    uniforms.uBlushSoftness.value = blushSoftness;
   });
 
   return null;

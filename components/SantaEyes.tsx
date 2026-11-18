@@ -6,14 +6,14 @@ import * as THREE from "three";
 import { type Expression, EXPR } from "./santaExpressions";
 
 const EYE = {
-  x:         0.090,
-  y:         0.400,
-  z:         0.286,
-  radius:    0.055,
+  x:         0.110,
+  y:         0.390,
+  z:         0.290,
+  radius:    0.030,
   flatZ:     0.60,
-  scaleX:    1.0,
-  scaleY:    1.4,
-  color:     "#4a2c1a",
+  scaleX:    1.10,
+  scaleY:    1.40,
+  color:     "#381500",
   size:      0.040,
   lineR:     0.007,
   lineFlatZ: 0.5,
