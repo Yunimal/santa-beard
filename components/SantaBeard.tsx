@@ -218,6 +218,7 @@ export function SantaBeard({
     maxLen, minLen, sideburnLen,
     rootR, tipR, strandCurve,
     gravityMix, wobbleAmount,
+    symMode,
     showRoots, showStats,
     innerLenR, midLenR, outerLenR,
     innerSurfOff, midSurfOff, outerSurfOff,
@@ -225,28 +226,29 @@ export function SantaBeard({
     mustY, mustSpreadX, mustMidR, mustEndR, mustCurlY,
   } = useControls("수염 가닥", {
     beardAmount:   { value: 1.0,  min: 0, max: 1,     step: 0.01,  label: "수염량 (0~1)" },
-    jawCount:      { value: 500,  min: 50, max: 2500,  step: 50,    label: "턱 가닥 수" },
-    sideburnCount: { value: 100,  min: 20, max: 500,   step: 20,    label: "구레나룻 (한쪽)" },
-    maxLen:        { value: 0.26, min: 0.08, max: 0.50, step: 0.005, label: "최대 길이 (턱 아래)" },
-    minLen:        { value: 0.09, min: 0.03, max: 0.20, step: 0.005, label: "최소 길이 (턱 옆)" },
-    sideburnLen:   { value: 0.08, min: 0.02, max: 0.15, step: 0.005, label: "구레나룻 길이" },
-    rootR:         { value: 0.011, min: 0.004, max: 0.030, step: 0.001, label: "뿌리 굵기" },
-    tipR:          { value: 0.003, min: 0.001, max: 0.010, step: 0.001, label: "끝 굵기" },
-    strandCurve:   { value: 0.06,  min: 0, max: 0.20,  step: 0.005, label: "가닥 휨" },
-    gravityMix:    { value: 0.60,  min: 0, max: 1,     step: 0.05,  label: "중력 혼합" },
-    wobbleAmount:  { value: 0.06,  min: 0, max: 0.25,  step: 0.01,  label: "방향 흔들림" },
+    jawCount:      { value: 2500, min: 50, max: 2500,  step: 50,    label: "턱 가닥 수" },
+    sideburnCount: { value: 500,  min: 20, max: 500,   step: 20,    label: "구레나룻 (한쪽)" },
+    maxLen:        { value: 0.34, min: 0.08, max: 0.50, step: 0.005, label: "최대 길이 (턱 아래)" },
+    minLen:        { value: 0.10, min: 0.03, max: 0.20, step: 0.005, label: "최소 길이 (턱 옆)" },
+    sideburnLen:   { value: 0.11, min: 0.02, max: 0.15, step: 0.005, label: "구레나룻 길이" },
+    rootR:         { value: 0.010, min: 0.004, max: 0.030, step: 0.001, label: "뿌리 굵기" },
+    tipR:          { value: 0.000, min: 0.000, max: 0.010, step: 0.001, label: "끝 굵기" },
+    strandCurve:   { value: 0.03,  min: 0, max: 0.20,  step: 0.005, label: "가닥 휨" },
+    gravityMix:    { value: 1.00,  min: 0, max: 1,     step: 0.05,  label: "중력 혼합" },
+    wobbleAmount:  { value: 0.00,  min: 0, max: 0.25,  step: 0.01,  label: "방향 흔들림" },
+    symMode:       { value: false,                                      label: "수염 좌우 대칭 모드" },
     showRoots:     { value: false,                                      label: "뿌리 디버그" },
     showStats:     { value: true,                                       label: "FPS/가닥 수 표시" },
     "3층 구조": folder({
-      innerLenR:    { value: 0.42, min: 0.1, max: 1.0,  step: 0.02, label: "안쪽 길이 비율" },
-      midLenR:      { value: 0.70, min: 0.1, max: 1.2,  step: 0.02, label: "가운데 길이 비율" },
-      outerLenR:    { value: 1.00, min: 0.5, max: 1.50, step: 0.02, label: "바깥 길이 비율" },
-      innerSurfOff: { value: -0.006, min: -0.025, max: 0.010, step: 0.001, label: "안쪽 오프셋 (음=파묻힘)" },
-      midSurfOff:   { value:  0.004, min: -0.010, max: 0.040, step: 0.001, label: "가운데 오프셋" },
+      innerLenR:    { value: 0.54, min: 0.1, max: 1.0,  step: 0.02, label: "안쪽 길이 비율" },
+      midLenR:      { value: 0.40, min: 0.1, max: 1.2,  step: 0.02, label: "가운데 길이 비율" },
+      outerLenR:    { value: 0.86, min: 0.5, max: 1.50, step: 0.02, label: "바깥 길이 비율" },
+      innerSurfOff: { value:  0.000, min: -0.025, max: 0.010, step: 0.001, label: "안쪽 오프셋 (음=파묻힘)" },
+      midSurfOff:   { value:  0.010, min: -0.010, max: 0.040, step: 0.001, label: "가운데 오프셋" },
       outerSurfOff: { value:  0.020, min:  0.000, max: 0.080, step: 0.002, label: "바깥 오프셋" },
       innerGravF:   { value: 0.70, min: 0, max: 1.5, step: 0.05, label: "안쪽 중력 배율" },
-      midGravF:     { value: 0.90, min: 0, max: 1.5, step: 0.05, label: "가운데 중력 배율" },
-      outerGravF:   { value: 1.10, min: 0, max: 1.5, step: 0.05, label: "바깥 중력 배율" },
+      midGravF:     { value: 0.65, min: 0, max: 1.5, step: 0.05, label: "가운데 중력 배율" },
+      outerGravF:   { value: 0.65, min: 0, max: 1.5, step: 0.05, label: "바깥 중력 배율" },
     }, { collapsed: true }),
     콧수염: folder({
       mustY:       { value: MOUTH_BOT + MOUTH_CR - 0.004, min: 0.20, max: 0.35, step: 0.002, label: "높이" },
@@ -338,14 +340,41 @@ export function SantaBeard({
     let jawN = 0, sideN = 0;
     const strands: StrandData[] = [];
 
+    const addStrand = (
+      root: THREE.Vector3, nrm: THREE.Vector3,
+      len: number, zone: "jaw" | "sideburn",
+    ) => {
+      let tgX = new THREE.Vector3().crossVectors(nrm, worldUp);
+      if (tgX.lengthSq() < 0.0001) tgX.set(1, 0, 0);
+      else tgX.normalize();
+      const tgY = new THREE.Vector3().crossVectors(nrm, tgX).normalize();
+      const rngS = makeRng(strands.length * 17 + 42);
+      strands.push({
+        id: strands.length, zone,
+        root: root.clone(), nrm: nrm.clone(),
+        len,
+        wbX: (rngS() - 0.5) * 2,
+        wbY: (rngS() - 0.5) * 2,
+        tgX, tgY,
+      } as StrandData);
+    };
+
     for (const { gPos, nrm, zone } of sampledPoints) {
-      if (zone === "jaw"      && jawN  >= jawCount)          continue;
-      if (zone === "sideburn" && sideN >= sideburnCount * 2) continue;
+      if (symMode) {
+        // 대칭 모드: faceX 왼쪽 절반(x ≤ faceX)에서만 샘플링, 오른쪽은 미러
+        if (gPos.x > faceX) continue;
+        const halfJaw  = Math.ceil(jawCount / 2);
+        if (zone === "jaw"      && jawN  >= halfJaw)       continue;
+        if (zone === "sideburn" && sideN >= sideburnCount) continue;
+      } else {
+        if (zone === "jaw"      && jawN  >= jawCount)          continue;
+        if (zone === "sideburn" && sideN >= sideburnCount * 2) continue;
+      }
 
       let len: number;
       if (zone === "jaw") {
-        // 가운데(x=0)가 가장 길고 옆으로 갈수록 짧아짐
-        const lateralT = Math.min(1, Math.abs(gPos.x) / 0.22);
+        // faceX 기준 옆으로 갈수록 짧아짐 (x=0이 아닌 faceX가 중심)
+        const lateralT = Math.min(1, Math.abs(gPos.x - faceX) / 0.22);
         len = maxLen - (maxLen - minLen) * lateralT;
         jawN++;
       } else {
@@ -353,29 +382,34 @@ export function SantaBeard({
         sideN++;
       }
 
-      // 접선 프레임 (nrm 기준)
-      let tgX = new THREE.Vector3().crossVectors(nrm, worldUp);
-      if (tgX.lengthSq() < 0.0001) tgX.set(1, 0, 0);
-      else tgX.normalize();
-      const tgY = new THREE.Vector3().crossVectors(nrm, tgX).normalize();
+      addStrand(gPos, nrm, len, zone);
 
-      const rngS = makeRng(strands.length * 17 + 42);
-      strands.push({
-        id: strands.length, zone,
-        root: gPos.clone(), nrm: nrm.clone(),
-        len,
-        wbX: (rngS() - 0.5) * 2,
-        wbY: (rngS() - 0.5) * 2,
-        tgX: tgX.clone(),
-        tgY: tgY.clone(),
-        // dir removed — computed per-layer in matrix step
-      } as StrandData);
+      if (symMode) {
+        // 오른쪽 미러 가닥: faceX 기준으로 x 반전
+        const mirRoot = new THREE.Vector3(2 * faceX - gPos.x, gPos.y, gPos.z);
+        const mirNrm  = new THREE.Vector3(-nrm.x, nrm.y, nrm.z);
+        // 마지막 추가된 가닥의 wbX를 반전해서 대칭 흔들림 적용
+        const lastWbX = strands[strands.length - 1].wbX;
+        const lastWbY = strands[strands.length - 1].wbY;
+        let mirTgX = new THREE.Vector3().crossVectors(mirNrm, worldUp);
+        if (mirTgX.lengthSq() < 0.0001) mirTgX.set(-1, 0, 0);
+        else mirTgX.normalize();
+        const mirTgY = new THREE.Vector3().crossVectors(mirNrm, mirTgX).normalize();
+        strands.push({
+          id: strands.length, zone,
+          root: mirRoot, nrm: mirNrm,
+          len,
+          wbX: -lastWbX, // x 방향 흔들림 반전 → 거울 대칭
+          wbY:  lastWbY,
+          tgX: mirTgX, tgY: mirTgY,
+        } as StrandData);
+      }
     }
 
     // beardAmount 페이드용 셔플
     const order = seededShuffle(strands.map((_, i) => i), 1234);
     return { strandData: strands, shuffleOrder: order };
-  }, [sampledPoints, jawCount, sideburnCount, maxLen, minLen, sideburnLen]);
+  }, [sampledPoints, jawCount, sideburnCount, maxLen, minLen, sideburnLen, faceX, symMode]);
 
   // ── 3. 3층 매트릭스 ───────────────────────────────────────────────────
   const { innerMats, midMats, outerMats } = useMemo(() => {
