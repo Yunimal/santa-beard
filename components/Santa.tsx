@@ -8,6 +8,7 @@ import { SantaBrows } from "./SantaBrows";
 import { SantaMouth } from "./SantaMouth";
 import { SantaCheeks, type BlushUniforms } from "./SantaCheeks";
 import { SantaEyes } from "./SantaEyes";
+import { SantaBeard } from "./SantaBeard";
 
 export type { Expression };
 
@@ -113,6 +114,7 @@ export function Santa({ expression = "idle" }: { expression?: Expression }) {
         <SantaMouth  expression={expression} faceX={faceX} />
         <SantaCheeks expression={expression} uniforms={blushUniforms} faceX={faceX} />
         <SantaEyes   expression={expression} faceX={faceX} />
+        <SantaBeard  faceX={faceX} />
       </group>
     </Center>
   );
