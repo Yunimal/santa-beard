@@ -1,7 +1,8 @@
 "use client";
-import { useMemo, useRef, useEffect, useState } from "react";
+import React, { useMemo, useRef, useEffect, useState } from "react";
 import { useGLTF, Html } from "@react-three/drei";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import type { Expression } from "./santaExpressions";
 import { useControls, folder } from "leva";
 import * as THREE from "three";
 import { MeshSurfaceSampler } from "three/examples/jsm/math/MeshSurfaceSampler.js";
@@ -188,10 +189,18 @@ export function SantaBeard({
   faceX,
   pulledIds = [],
   paintMode = false,
+  onExpressionChange,
+  onGrabbing,
+  onPulled,
+  headOffsetRef,
 }: {
   faceX: number;
   pulledIds?: number[];
   paintMode?: boolean;
+  onExpressionChange?: (e: Expression) => void;
+  onGrabbing?: (b: boolean) => void;
+  onPulled?: (id: number) => void;
+  headOffsetRef?: React.MutableRefObject<{ x: number; y: number }>;
 }) {
   const { scene } = useGLTF("/models/santa-head.glb");
 
@@ -258,6 +267,18 @@ export function SantaBeard({
       mustCurlY:   { value: 0.022, min: 0, max: 0.08, step: 0.002, label: "끝 말림" },
     }, { collapsed: true }),
   });
+
+  const { maxPullDist, pull2T, heaviness, headPull, popForce } = useControls("뽑기", {
+    maxPullDist: { value: 0.8, min: 0.2, max: 2.0, step: 0.05, label: "뽑히는 거리" },
+    pull2T:      { value: 0.6, min: 0.1, max: 0.9, step: 0.05, label: "pull2 기준값" },
+    heaviness:   { value: 2.0, min: 0.5, max: 8.0, step: 0.5,  label: "무거워지는 정도" },
+    headPull:    { value: 0.05, min: 0, max: 0.3,  step: 0.01, label: "머리 끌려오는 정도" },
+    popForce:    { value: 2.0, min: 0.5, max: 5.0, step: 0.1,  label: "튕겨 나가는 힘" },
+  }, { collapsed: true });
+
+  // 직접 뽑힌 가닥 (내부 state)
+  const [localPulledIds, setLocalPulledIds] = useState<number[]>([]);
+  const localPulledRef = useRef(new Set<number>());
 
   const mat = useMemo(
     () => new THREE.MeshPhysicalMaterial({
@@ -460,7 +481,7 @@ export function SantaBeard({
 
   useEffect(() => {
     const visStrands = Math.round(shuffleOrder.length * beardAmount);
-    const pulledSet  = new Set(pulledIds);
+    const pulledSet  = new Set([...pulledIds, ...localPulledIds]);
 
     const updateMesh = (mesh: THREE.InstancedMesh | null, mats: THREE.Matrix4[]) => {
       if (!mesh || mats.length === 0) return;
@@ -476,7 +497,7 @@ export function SantaBeard({
     updateMesh(innerRef.current, innerMats);
     updateMesh(midRef.current,   midMats);
     updateMesh(outerRef.current, outerMats);
-  }, [innerMats, midMats, outerMats, shuffleOrder, strandData, beardAmount, pulledIds, ZERO, showRoots]);
+  }, [innerMats, midMats, outerMats, shuffleOrder, strandData, beardAmount, pulledIds, localPulledIds, ZERO, showRoots]);
 
   // ── 5. 콧수염 ─────────────────────────────────────────────────────────
   const mustScale = Math.min(1, Math.max(0, beardAmount / 0.2));
@@ -519,6 +540,295 @@ export function SantaBeard({
     mesh.instanceMatrix.needsUpdate = true;
   }, [strandData, showRoots]);
 
+  // ── 6. 뽑기 인터랙션 ────────────────────────────────────────────────────
+  const { camera, gl } = useThree();
+
+  // ── 뽑기 타입 ──
+  type GrabState = {
+    strandIdx: number; instanceIdx: number;
+    rootW: THREE.Vector3; restTipW: THREE.Vector3;
+    origLenW: number; plane: THREE.Plane;
+    savedI: THREE.Matrix4; savedM: THREE.Matrix4; savedO: THREE.Matrix4;
+  };
+  type SpringState = {
+    instanceIdx: number; rootW: THREE.Vector3; restTipW: THREE.Vector3;
+    savedI: THREE.Matrix4; savedM: THREE.Matrix4; savedO: THREE.Matrix4;
+    tipOff: THREE.Vector3; vel: THREE.Vector3;
+  };
+  type PopState = { mesh: THREE.Mesh; vel: THREE.Vector3; angVel: number; age: number };
+
+  const grabRef    = useRef<GrabState | null>(null);
+  const springRef  = useRef<SpringState | null>(null);
+  const popsRef    = useRef<PopState[]>([]);
+  const ptrNDC     = useRef(new THREE.Vector2());
+  const deformRef  = useRef<THREE.Mesh>(null);
+  const popGrpRef  = useRef<THREE.Group>(null);
+  const prevExpr   = useRef<string>("idle");
+  const grabMat    = useMemo(() => new THREE.MeshPhysicalMaterial({
+    color: "#fffef5", roughness: 0.3, metalness: 0, transparent: true,
+    emissive: new THREE.Color("#ffffff"), emissiveIntensity: 0.35,
+  }), []);
+  const popMat     = useMemo(() => new THREE.MeshPhysicalMaterial({
+    color: "#f4efe6", roughness: 0.4, transparent: true, opacity: 1,
+  }), []);
+
+  // strandData index → instance index
+  const instMap = useMemo(() => {
+    const m = new Map<number, number>();
+    shuffleOrder.forEach((sdIdx, inst) => m.set(sdIdx, inst));
+    return m;
+  }, [shuffleOrder]);
+
+  const visCount  = Math.round(shuffleOrder.length * beardAmount);
+  const visSet    = useMemo(
+    () => new Set(shuffleOrder.slice(0, visCount)),
+    [shuffleOrder, visCount],
+  );
+
+  // ── helpers ──
+  const getNDC = (e: { clientX: number; clientY: number }) => {
+    const r = gl.domElement.getBoundingClientRect();
+    return new THREE.Vector2(
+      ((e.clientX - r.left) / r.width) * 2 - 1,
+      -((e.clientY - r.top)  / r.height) * 2 + 1,
+    );
+  };
+
+  const cursorWorld = (ndc: THREE.Vector2, plane: THREE.Plane) => {
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, camera);
+    const p = new THREE.Vector3();
+    return ray.ray.intersectPlane(plane, p) ? p : null;
+  };
+
+  const hideSingle = (ii: number) => {
+    const zm = new THREE.Matrix4().scale(new THREE.Vector3(0,0,0));
+    innerRef.current?.setMatrixAt(ii, zm);
+    midRef.current?.setMatrixAt(ii, zm);
+    outerRef.current?.setMatrixAt(ii, zm);
+    if (innerRef.current) innerRef.current.instanceMatrix.needsUpdate = true;
+    if (midRef.current)   midRef.current.instanceMatrix.needsUpdate   = true;
+    if (outerRef.current) outerRef.current.instanceMatrix.needsUpdate = true;
+  };
+
+  const restoreSingle = (ii: number, si: THREE.Matrix4, sm: THREE.Matrix4, so: THREE.Matrix4) => {
+    innerRef.current?.setMatrixAt(ii, si);
+    midRef.current?.setMatrixAt(ii, sm);
+    outerRef.current?.setMatrixAt(ii, so);
+    if (innerRef.current) innerRef.current.instanceMatrix.needsUpdate = true;
+    if (midRef.current)   midRef.current.instanceMatrix.needsUpdate   = true;
+    if (outerRef.current) outerRef.current.instanceMatrix.needsUpdate = true;
+  };
+
+  const setExpr = (e: string) => {
+    if (e === prevExpr.current) return;
+    prevExpr.current = e;
+    onExpressionChange?.(e as Expression);
+  };
+
+  const buildTube = (root: THREE.Vector3, rest: THREE.Vector3, tip: THREE.Vector3, t: number, rad: number) => {
+    const mid = new THREE.Vector3().lerpVectors(rest, tip, Math.pow(t, 0.5));
+    return new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3([root.clone(), mid, tip.clone()]),
+      8, Math.max(0.001, rad), 5, false,
+    );
+  };
+
+  // ── 포인터 다운: 가장 가까운 가닥 잡기 ──
+  const handleDown = (e: ThreeEvent<PointerEvent>) => {
+    e.stopPropagation();
+    if (!innerRef.current) return;
+    const mw  = innerRef.current.matrixWorld;
+    const ray = e.ray;
+
+    let bestD = 0.45, bestIdx = -1;
+    strandData.forEach((s, si) => {
+      if (!visSet.has(si) || localPulledRef.current.has(s.id)) return;
+      const d = ray.distanceToPoint(s.root.clone().applyMatrix4(mw));
+      if (d < bestD) { bestD = d; bestIdx = si; }
+    });
+    if (bestIdx < 0) return;
+
+    const s   = strandData[bestIdx];
+    const ii  = instMap.get(bestIdx)!;
+    const mw2 = innerRef.current.matrixWorld;
+    const wSc = new THREE.Vector3(); mw2.decompose(new THREE.Vector3(), new THREE.Quaternion(), wSc);
+    const rootW = s.root.clone().applyMatrix4(mw2);
+
+    // original strand tip in world space (using outer layer params for longest visual)
+    const down3 = new THREE.Vector3(0,-1,0);
+    const wb    = s.tgX.clone().multiplyScalar(s.wbX * wobbleAmount).addScaledVector(s.tgY, s.wbY * wobbleAmount);
+    const gm    = Math.min(gravityMix * outerGravF, 1.0);
+    const dirLoc = s.nrm.clone().multiplyScalar(1-gm).addScaledVector(down3, gm).add(wb).normalize();
+    const nm    = new THREE.Matrix3().getNormalMatrix(mw2);
+    const dirW  = dirLoc.clone().applyMatrix3(nm).normalize();
+    const origLenW = s.len * outerLenR * wSc.y;
+    const restTipW = rootW.clone().addScaledVector(dirW, origLenW);
+
+    // drag plane facing camera
+    const camDir = new THREE.Vector3().subVectors(rootW, camera.position).normalize();
+    const plane  = new THREE.Plane(camDir, -camDir.dot(rootW));
+
+    // save matrices
+    const si2 = new THREE.Matrix4(), sm = new THREE.Matrix4(), so = new THREE.Matrix4();
+    innerRef.current.getMatrixAt(ii, si2);
+    midRef.current?.getMatrixAt(ii, sm);
+    outerRef.current?.getMatrixAt(ii, so);
+
+    hideSingle(ii);
+    if (deformRef.current) {
+      deformRef.current.geometry = buildTube(rootW, restTipW, restTipW, 0, rootR * wSc.x);
+      deformRef.current.visible  = true;
+    }
+
+    grabRef.current = { strandIdx: bestIdx, instanceIdx: ii, rootW, restTipW, origLenW, plane, savedI: si2, savedM: sm, savedO: so };
+    ptrNDC.current.copy(getNDC(e));
+    onGrabbing?.(true);
+  };
+
+  // ── canvas 이벤트: move + up은 mesh 밖에서도 동작 ──
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (!grabRef.current) return;
+      ptrNDC.current.copy(getNDC(e));
+    };
+    const onUp = () => {
+      const g = grabRef.current;
+      if (!g) return;
+      grabRef.current = null;
+      const mw2 = innerRef.current?.matrixWorld;
+      const wSc = new THREE.Vector3();
+      if (mw2) mw2.decompose(new THREE.Vector3(), new THREE.Quaternion(), wSc);
+      const curTip = cursorWorld(ptrNDC.current, g.plane) ?? g.restTipW.clone();
+      springRef.current = {
+        instanceIdx: g.instanceIdx, rootW: g.rootW, restTipW: g.restTipW,
+        savedI: g.savedI, savedM: g.savedM, savedO: g.savedO,
+        tipOff: curTip.clone().sub(g.restTipW),
+        vel: new THREE.Vector3(),
+      };
+      setExpr("idle");
+      if (headOffsetRef) { headOffsetRef.current.x = 0; headOffsetRef.current.y = 0; }
+      onGrabbing?.(false);
+    };
+    gl.domElement.addEventListener("pointermove",   onMove);
+    gl.domElement.addEventListener("pointerup",     onUp);
+    gl.domElement.addEventListener("pointercancel", onUp);
+    return () => {
+      gl.domElement.removeEventListener("pointermove",   onMove);
+      gl.domElement.removeEventListener("pointerup",     onUp);
+      gl.domElement.removeEventListener("pointercancel", onUp);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gl]);
+
+  // ── useFrame: 당기기 / 튕기기 / 팝 애니메이션 ──
+  useFrame((_, dt) => {
+    const mw = innerRef.current?.matrixWorld;
+    if (!mw) return;
+    const wSc = new THREE.Vector3();
+    mw.decompose(new THREE.Vector3(), new THREE.Quaternion(), wSc);
+    const radW = rootR * wSc.x;
+
+    // === 당기기 ===
+    if (grabRef.current) {
+      const g = grabRef.current;
+      const cw = cursorWorld(ptrNDC.current, g.plane);
+      if (!cw) return;
+      const pullVec = cw.clone().sub(g.rootW);
+      const pullD   = pullVec.length();
+      const tension = Math.min(1, pullD / maxPullDist);
+      const follow  = 1 / (1 + tension * heaviness);
+      const tipW    = g.rootW.clone().addScaledVector(pullVec, follow);
+
+      // 표정
+      if (tension <= 0.01)      setExpr("idle");
+      else if (tension < pull2T) setExpr("pull1");
+      else                       setExpr("pull2");
+
+      // 머리 끌림
+      if (headOffsetRef) {
+        const pd = pullVec.clone().normalize();
+        headOffsetRef.current.x = pd.x * tension * headPull;
+        headOffsetRef.current.y = pd.y * tension * headPull;
+      }
+
+      // 가닥 변형
+      if (deformRef.current) {
+        deformRef.current.geometry.dispose();
+        deformRef.current.geometry = buildTube(g.rootW, g.restTipW, tipW, tension, radW);
+      }
+
+      // 뽑힘
+      if (tension >= 1) {
+        const popDir = pullVec.clone().normalize();
+        const pmesh  = new THREE.Mesh(
+          buildTube(g.rootW, g.restTipW, tipW, 1, radW),
+          popMat.clone() as THREE.MeshPhysicalMaterial,
+        );
+        popGrpRef.current?.add(pmesh);
+        popsRef.current.push({
+          mesh: pmesh,
+          vel: popDir.clone().multiplyScalar(popForce)
+                .add(new THREE.Vector3((Math.random()-0.5)*0.4, 0.3+(Math.random()*0.2), (Math.random()-0.5)*0.4)),
+          angVel: (Math.random()-0.5) * 12,
+          age: 0,
+        });
+
+        if (deformRef.current) { deformRef.current.visible = false; deformRef.current.geometry = new THREE.BufferGeometry(); }
+
+        const pulledId = strandData[g.strandIdx].id;
+        localPulledRef.current.add(pulledId);
+        setLocalPulledIds(p => [...p, pulledId]);
+        grabRef.current = null;
+        setExpr("idle");
+        if (headOffsetRef) { headOffsetRef.current.x = 0; headOffsetRef.current.y = 0; }
+        onGrabbing?.(false);
+        onPulled?.(pulledId);
+        console.log("뽑힘: 가닥", pulledId);
+      }
+      return;
+    }
+
+    // === 탄성 복귀 ===
+    if (springRef.current) {
+      const sp = springRef.current;
+      const force = sp.tipOff.clone().negate().multiplyScalar(240).addScaledVector(sp.vel, -18);
+      sp.vel.addScaledVector(force, dt);
+      sp.tipOff.add(sp.vel.clone().multiplyScalar(dt));
+      const tipW = sp.restTipW.clone().add(sp.tipOff);
+      const t    = Math.min(1, sp.tipOff.length() / (maxPullDist * 0.5));
+      if (deformRef.current) {
+        deformRef.current.geometry.dispose();
+        deformRef.current.geometry = buildTube(sp.rootW, sp.restTipW, tipW, t, radW);
+        deformRef.current.visible  = sp.tipOff.length() > 0.004;
+      }
+      if (sp.tipOff.length() < 0.004 && sp.vel.length() < 0.01) {
+        restoreSingle(sp.instanceIdx, sp.savedI, sp.savedM, sp.savedO);
+        if (deformRef.current) deformRef.current.visible = false;
+        springRef.current = null;
+      }
+      return;
+    }
+
+    // === 팝 애니메이션 ===
+    popsRef.current = popsRef.current.filter(pop => {
+      pop.age += dt;
+      const t = pop.age / 0.55;
+      if (t >= 1) {
+        popGrpRef.current?.remove(pop.mesh);
+        pop.mesh.geometry.dispose();
+        (pop.mesh.material as THREE.Material).dispose();
+        return false;
+      }
+      pop.vel.y -= 4 * dt;
+      pop.mesh.position.addScaledVector(pop.vel, dt);
+      pop.mesh.rotation.z += pop.angVel * dt;
+      pop.angVel *= 1 - dt * 3;
+      (pop.mesh.material as THREE.MeshPhysicalMaterial).opacity = 1 - t * t;
+      return true;
+    });
+  });
+
   if (paintMode) return null;
   if (beardAmount <= 0 && mustScale <= 0) return null;
 
@@ -528,6 +838,20 @@ export function SantaBeard({
       <instancedMesh ref={midRef}   args={[strandGeoMid,   mat, MAX_INST]} />
       <instancedMesh ref={outerRef} args={[strandGeoOuter, mat, MAX_INST]} />
       <instancedMesh ref={debugRef} args={[debugGeo, debugMat, Math.max(1, MAX_INST)]} />
+
+      {/* 뽑기 히트 플레인 (수염 앞에 위치) */}
+      <mesh position={[faceX, -0.05, 0.6]} onPointerDown={handleDown}>
+        <planeGeometry args={[0.9, 1.2]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+
+      {/* 당기는 가닥 (변형 메시) */}
+      <mesh ref={deformRef} material={grabMat} visible={false}>
+        <bufferGeometry />
+      </mesh>
+
+      {/* 팝 애니메이션 그룹 */}
+      <group ref={popGrpRef} />
 
       {showStats && <PerfDisplay strandCount={strandData.length} />}
 

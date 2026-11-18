@@ -1,6 +1,7 @@
 "use client";
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { useGLTF, Center } from "@react-three/drei";
+import { useFrame } from "@react-three/fiber";
 import { useControls } from "leva";
 import * as THREE from "three";
 import { type Expression } from "./santaExpressions";
@@ -52,15 +53,37 @@ const FRAG_INJECT = `
 export function Santa({
   expression = "idle",
   onPaintModeChange,
+  onGrabChange,
   santaY = 0,
 }: {
   expression?: Expression;
   onPaintModeChange?: (v: boolean) => void;
+  onGrabChange?: (grabbing: boolean) => void;
   santaY?: number;
 }) {
   const [paintMode, setPaintMode] = useState(false);
+  const [pullExpr, setPullExpr] = useState<Expression | null>(null);
+  const pullExprRef = useRef<Expression | null>(null);
+  const headMoveRef = useRef<THREE.Group>(null);
+  const headOffsetRef = useRef({ x: 0, y: 0 });
 
   useEffect(() => { onPaintModeChange?.(paintMode); }, [paintMode, onPaintModeChange]);
+
+  // 머리 끌림 — 목표 offset으로 부드럽게 이동
+  useFrame((_, dt) => {
+    if (!headMoveRef.current) return;
+    const h = headOffsetRef.current;
+    const p = headMoveRef.current.position;
+    p.x += (h.x - p.x) * Math.min(1, dt * 12);
+    p.y += (h.y - p.y) * Math.min(1, dt * 12);
+  });
+
+  const handleExprChange = (e: Expression) => {
+    if (e !== pullExprRef.current) {
+      pullExprRef.current = e;
+      setPullExpr(e === "idle" ? null : e);
+    }
+  };
 
   const { faceX } = useControls("얼굴 조정", {
     faceX: { value: FACE.x, min: -0.3, max: 0.3, step: 0.005 },
@@ -119,19 +142,29 @@ export function Santa({
     return c;
   }, [scene, blushUniforms]);
 
+  const eff = pullExpr ?? expression;
+
   return (
     <group position-y={santaY}>
-    <Center>
-      <group scale={3}>
-        <primitive object={head} />
-        <SantaBrows  expression={expression} faceX={faceX} />
-        <SantaMouth  expression={expression} faceX={faceX} />
-        <SantaCheeks expression={expression} uniforms={blushUniforms} faceX={faceX} />
-        <SantaEyes   expression={expression} faceX={faceX} />
-        <SantaBeard  faceX={faceX} paintMode={paintMode} />
-        <BeardPainter onPaintModeChange={setPaintMode} />
+      <group ref={headMoveRef}>
+        <Center>
+          <group scale={3}>
+            <primitive object={head} />
+            <SantaBrows  expression={eff} faceX={faceX} />
+            <SantaMouth  expression={eff} faceX={faceX} />
+            <SantaCheeks expression={eff} uniforms={blushUniforms} faceX={faceX} />
+            <SantaEyes   expression={eff} faceX={faceX} />
+            <SantaBeard
+              faceX={faceX}
+              paintMode={paintMode}
+              onExpressionChange={handleExprChange}
+              onGrabbing={(g) => { onGrabChange?.(g); }}
+              headOffsetRef={headOffsetRef}
+            />
+            <BeardPainter onPaintModeChange={setPaintMode} />
+          </group>
+        </Center>
       </group>
-    </Center>
     </group>
   );
 }
