@@ -55,7 +55,28 @@ function buildHappyGeom(arcW: number, arcH: number, r: number): THREE.TubeGeomet
   return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, r, 8, false);
 }
 
-type Anim = { eyeOpenL: number; eyeOpenR: number; painAlpha: number; happyAlpha: number };
+// 왼쪽 ">": topEnd→topMid→tip→botMid→botEnd CatmullRom (두 팔 모두 +y 방향 볼록)
+function buildSquintCurveL(
+  size: number, depth: number,
+  upperLen: number, lowerLen: number,
+  upperBend: number, lowerBend: number,
+  armAngle: number, tipRound: number,
+  r: number
+): THREE.TubeGeometry {
+  const tipX = size * depth;
+  const cosA = Math.cos(armAngle / 2);
+  const sinA = Math.sin(armAngle / 2);
+  const tip    = new THREE.Vector3(tipX, 0, 0);
+  const topEnd = new THREE.Vector3(tipX - cosA * upperLen * size,  sinA * upperLen * size, 0);
+  const botEnd = new THREE.Vector3(tipX - cosA * lowerLen * size, -sinA * lowerLen * size, 0);
+  const tpBase = tip.clone().lerp(topEnd, tipRound);
+  const topMid = new THREE.Vector3(tpBase.x, tpBase.y + upperBend * size, 0);
+  const btBase = tip.clone().lerp(botEnd, tipRound);
+  const botMid = new THREE.Vector3(btBase.x, btBase.y + lowerBend * size, 0);
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3([topEnd, topMid, tip, botMid, botEnd]), 64, r, 8, false);
+}
+
+type Anim = { eyeOpenL: number; eyeOpenR: number; painAlpha: number; happyAlpha: number; squintAlphaL: number };
 
 export function SantaEyes({
   expression,
@@ -68,6 +89,7 @@ export function SantaEyes({
     eyeX, eyeY, eyeZ,
     eyeRadius, eyeFlatZ, eyeScaleX, eyeScaleY, eyeColor,
     eyeSize, lineR, lineFlatZ, eyeAsym, happyArcW, happyArcH,
+    squintDepth, upperLen, lowerLen, upperBend, lowerBend, armAngle, tipRound, pull1MinOpen,
   } = useControls("눈", {
     eyeX:      { value: EYE.x,         min: 0.03,  max: 0.25,  step: 0.005, label: "좌우 간격" },
     eyeY:      { value: EYE.y,         min: 0.20,  max: 0.60,  step: 0.005, label: "높이" },
@@ -83,9 +105,17 @@ export function SantaEyes({
     eyeAsym:    { value: 1.0,              min: -2.0,  max: 2.0,   step: 0.05,  label: "비대칭 강도" },
     happyArcW:  { value: EYE.happyArcW, min: 0.01,  max: 0.10,  step: 0.002, label: "happy눈 너비" },
     happyArcH:  { value: EYE.happyArcH, min: 0.005, max: 0.08,  step: 0.002, label: "happy눈 높이" },
+    squintDepth:  { value: 1.0,  min: 0.3,  max: 2.0,  step: 0.05,  label: "찡그림 꼭짓점 위치" },
+    upperLen:     { value: 1.5,  min: 0.3,  max: 3.0,  step: 0.05,  label: "위팔 길이" },
+    lowerLen:     { value: 1.0,  min: 0.3,  max: 3.0,  step: 0.05,  label: "아래팔 길이" },
+    upperBend:    { value: 0.4,  min: -1.0, max: 2.0,  step: 0.05,  label: "위팔 휨" },
+    lowerBend:    { value: 0.15, min: -1.0, max: 2.0,  step: 0.05,  label: "아래팔 휨" },
+    armAngle:     { value: 1.2,  min: 0.2,  max: 2.5,  step: 0.05,  label: "팔 사이 각도" },
+    tipRound:     { value: 0.5,  min: 0.1,  max: 0.9,  step: 0.05,  label: "꼭짓점 둥글기" },
+    pull1MinOpen: { value: 0.3,  min: 0.05, max: 0.8,  step: 0.05,  label: "pull1 왼쪽 눈 최소 크기" },
   });
 
-  const anim = useRef<Anim>({ eyeOpenL: 1, eyeOpenR: 1, painAlpha: 0, happyAlpha: 0 });
+  const anim = useRef<Anim>({ eyeOpenL: 1, eyeOpenR: 1, painAlpha: 0, happyAlpha: 0, squintAlphaL: 0 });
 
   const leftEyeRef    = useRef<THREE.Group>(null);
   const rightEyeRef   = useRef<THREE.Group>(null);
@@ -93,27 +123,45 @@ export function SantaEyes({
   const rightPainRef  = useRef<THREE.Group>(null);
   const leftHappyRef  = useRef<THREE.Group>(null);
   const rightHappyRef = useRef<THREE.Group>(null);
+  const leftSquintRef  = useRef<THREE.Group>(null);
+  const rightSquintRef = useRef<THREE.Group>(null);
 
   useFrame((_, delta) => {
     const e = EXPR[expression];
     const t = 1 - Math.exp(-15 * delta);
     const a = anim.current;
 
-    // 비대칭 눈 감김: 왼쪽에 delta를 더하고 오른쪽에서 뺌, [0,1] 클램프
-    const asymDelta  = e.eyeAsymDelta * eyeAsym;
-    const targetOpenL = 1 - Math.min(1, Math.max(0, e.eyelidClose + asymDelta));
+    const asymDelta = e.eyeAsymDelta * eyeAsym;
+
+    // 오른쪽 눈 / pain / happy: 기존 로직 그대로
     const targetOpenR = 1 - Math.min(1, Math.max(0, e.eyelidClose - asymDelta));
-    a.eyeOpenL   += (targetOpenL    - a.eyeOpenL)   * t;
-    a.eyeOpenR   += (targetOpenR    - a.eyeOpenR)   * t;
-    a.painAlpha  += (e.painEyeAlpha  - a.painAlpha)  * t;
-    a.happyAlpha += (e.happyEyeAlpha - a.happyAlpha) * t;
+    a.eyeOpenR   += (targetOpenR       - a.eyeOpenR)   * t;
+    a.painAlpha  += (e.painEyeAlpha    - a.painAlpha)  * t;
+    a.happyAlpha += (e.happyEyeAlpha   - a.happyAlpha) * t;
+
+    // 왼쪽 눈: pull1=최소 크기 보장 타원, pull2=타원 숨기고 squint만
+    const rawOpenL = 1 - Math.min(1, Math.max(0, e.eyelidClose + asymDelta));
+    const wantSquintL = expression === "pull2";
+    const targetEllipseL = wantSquintL ? 0
+      : expression === "pull1" ? Math.max(pull1MinOpen, rawOpenL)
+      : rawOpenL;
+    const targetSquintL = wantSquintL ? 1 : 0;
+
+    // 순차 전환: 줄이는 건 항상 허용, 늘리는 건 상대가 사라진 뒤에만
+    if (targetEllipseL < a.eyeOpenL || a.squintAlphaL < 0.05) {
+      a.eyeOpenL += (targetEllipseL - a.eyeOpenL) * t;
+    }
+    if (targetSquintL < a.squintAlphaL || a.eyeOpenL < 0.05) {
+      a.squintAlphaL += (targetSquintL - a.squintAlphaL) * t;
+    }
 
     const soL = Math.max(0, a.eyeOpenL);
     const soR = Math.max(0, a.eyeOpenR);
     const sp  = Math.max(0, a.painAlpha);
     const sh  = Math.max(0, a.happyAlpha);
+    const sq  = Math.max(0, a.squintAlphaL);
 
-    // 뜬 눈: Y축으로만 납작해지며 사라짐
+    // 뜬 눈
     if (leftEyeRef.current) {
       leftEyeRef.current.visible = soL > 0.01;
       leftEyeRef.current.position.set(faceX - eyeX, eyeY, eyeZ);
@@ -125,7 +173,7 @@ export function SantaEyes({
       rightEyeRef.current.scale.set(eyeScaleX, soR * eyeScaleY, eyeFlatZ);
     }
 
-    // pain 눈 (> <): 커지며 나타남
+    // pain 눈 (> <)
     if (leftPainRef.current) {
       leftPainRef.current.position.set(faceX - eyeX, eyeY, eyeZ);
       leftPainRef.current.scale.set(sp, sp, sp * lineFlatZ);
@@ -135,7 +183,7 @@ export function SantaEyes({
       rightPainRef.current.scale.set(sp, sp, sp * lineFlatZ);
     }
 
-    // happy 눈 (∩): 커지며 나타남
+    // happy 눈 (∩)
     if (leftHappyRef.current) {
       leftHappyRef.current.position.set(faceX - eyeX, eyeY, eyeZ);
       leftHappyRef.current.scale.set(sh, sh, sh * lineFlatZ);
@@ -143,6 +191,16 @@ export function SantaEyes({
     if (rightHappyRef.current) {
       rightHappyRef.current.position.set(faceX + eyeX, eyeY, eyeZ);
       rightHappyRef.current.scale.set(sh, sh, sh * lineFlatZ);
+    }
+
+    // 왼쪽 squint 눈 (>): pull2에서만
+    if (leftSquintRef.current) {
+      leftSquintRef.current.visible = sq > 0.01;
+      leftSquintRef.current.position.set(faceX - eyeX, eyeY, eyeZ);
+      leftSquintRef.current.scale.set(sq, sq, sq * lineFlatZ);
+    }
+    if (rightSquintRef.current) {
+      rightSquintRef.current.visible = false;
     }
   });
 
@@ -157,6 +215,10 @@ export function SantaEyes({
   const painGeomL = useMemo(() => buildPainGeomL(eyeSize, lineR), [eyeSize, lineR]);
   const painGeomR = useMemo(() => buildPainGeomR(eyeSize, lineR), [eyeSize, lineR]);
   const happyGeom = useMemo(() => buildHappyGeom(happyArcW, happyArcH, lineR), [happyArcW, happyArcH, lineR]);
+  const squintCurveL = useMemo(
+    () => buildSquintCurveL(eyeSize, squintDepth, upperLen, lowerLen, upperBend, lowerBend, armAngle, tipRound, lineR),
+    [eyeSize, squintDepth, upperLen, lowerLen, upperBend, lowerBend, armAngle, tipRound, lineR]
+  );
 
   return (
     <>
@@ -214,6 +276,24 @@ export function SantaEyes({
           <sphereGeometry args={[lineR, 8, 8]} />
         </mesh>
       </group>
+
+      {/* 왼쪽 squint 눈 (>) — CatmullRom 5점 + 끝 캡 */}
+      <group ref={leftSquintRef} position={[faceX - EYE.x, EYE.y, EYE.z]}>
+        <mesh geometry={squintCurveL} material={eyeMat} />
+        <mesh position={[
+          eyeSize * squintDepth - Math.cos(armAngle / 2) * upperLen * eyeSize,
+          Math.sin(armAngle / 2) * upperLen * eyeSize, 0,
+        ]} material={eyeMat}>
+          <sphereGeometry args={[lineR, 8, 8]} />
+        </mesh>
+        <mesh position={[
+          eyeSize * squintDepth - Math.cos(armAngle / 2) * lowerLen * eyeSize,
+          -Math.sin(armAngle / 2) * lowerLen * eyeSize, 0,
+        ]} material={eyeMat}>
+          <sphereGeometry args={[lineR, 8, 8]} />
+        </mesh>
+      </group>
+      <group ref={rightSquintRef} />
     </>
   );
 }
