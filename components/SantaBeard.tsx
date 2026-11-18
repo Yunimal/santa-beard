@@ -1,20 +1,20 @@
 "use client";
-import { useMemo, useRef, useEffect } from "react";
-import { useGLTF } from "@react-three/drei";
+import { useMemo, useRef, useEffect, useState } from "react";
+import { useGLTF, Html } from "@react-three/drei";
+import { useFrame } from "@react-three/fiber";
 import { useControls, folder } from "leva";
 import * as THREE from "three";
 import { MeshSurfaceSampler } from "three/examples/jsm/math/MeshSurfaceSampler.js";
+import { type RegionData } from "./BeardPainter";
 
-// ── 얼굴 기준 상수 (group scale=3 좌표계) ────────────────────────────────
 const MOUTH_Y   = 0.24;
 const MOUTH_CR  = 0.0147;
-const MOUTH_BOT = MOUTH_Y - 0.030 - MOUTH_CR; // ≈ 0.195  입 아랫선
-const HAT_BRIM  = 0.58;                         // 모자 테두리 아랫선
-const BLUSH_X   = 0.21;                         // 볼터치 X ≈ 귀 앞 경계
-const MUST_Z    = 0.313;                         // 콧수염 Z
-const MAX_INST  = 1600;                          // InstancedMesh 최대 개수 (가닥×2 레이어)
+const MOUTH_BOT = MOUTH_Y - 0.030 - MOUTH_CR;
+const MUST_Z    = 0.313;
+// per-layer max: jaw 2500 + sideburn 1000 = 3500 strands max
+const MAX_INST  = 4000;
 
-// ── 고정 시드 PRNG (mulberry32) ───────────────────────────────────────────
+// ── PRNG ──────────────────────────────────────────────────────────────────
 function makeRng(seed: number): () => number {
   let s = seed >>> 0;
   return () => {
@@ -35,7 +35,31 @@ function seededShuffle<T>(arr: T[], seed: number): T[] {
   return a;
 }
 
-// ── 가닥 지오메트리: +Y 방향, 길이 1, 선형 테이퍼, 끝 캡 ─────────────────
+// ── face 추출 ─────────────────────────────────────────────────────────────
+function extractFaces(
+  geo: THREE.BufferGeometry,
+  faceIndices: Set<number>,
+): THREE.BufferGeometry {
+  const posAttr   = geo.getAttribute("position") as THREE.BufferAttribute;
+  const indexAttr = geo.getIndex();
+  const positions: number[] = [];
+  for (const fi of faceIndices) {
+    let ia: number, ib: number, ic: number;
+    if (indexAttr) {
+      ia = indexAttr.getX(fi * 3);
+      ib = indexAttr.getX(fi * 3 + 1);
+      ic = indexAttr.getX(fi * 3 + 2);
+    } else { ia = fi * 3; ib = ia + 1; ic = ia + 2; }
+    for (const vi of [ia, ib, ic])
+      positions.push(posAttr.getX(vi), posAttr.getY(vi), posAttr.getZ(vi));
+  }
+  const result = new THREE.BufferGeometry();
+  result.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  result.computeVertexNormals();
+  return result;
+}
+
+// ── 가닥 지오메트리 ───────────────────────────────────────────────────────
 function buildStrandGeo(
   rootR: number, tipR: number,
   segments: number, radial: number, curve: number,
@@ -48,34 +72,28 @@ function buildStrandGeo(
   const frames  = spline.computeFrenetFrames(segments, false);
   const sPts    = spline.getSpacedPoints(segments);
   const pos: number[] = [], idx: number[] = [];
-
   for (let i = 0; i <= segments; i++) {
     const t = i / segments;
     const r = rootR + (tipR - rootR) * t;
-    const p = sPts[i];
-    const N = frames.normals[i], B = frames.binormals[i];
+    const p = sPts[i], N = frames.normals[i], B = frames.binormals[i];
     for (let j = 0; j <= radial; j++) {
       const a = (j / radial) * Math.PI * 2;
-      const ca = Math.cos(a), sa = Math.sin(a);
       pos.push(
-        p.x + r * (ca * N.x + sa * B.x),
-        p.y + r * (ca * N.y + sa * B.y),
-        p.z + r * (ca * N.z + sa * B.z),
+        p.x + r * (Math.cos(a) * N.x + Math.sin(a) * B.x),
+        p.y + r * (Math.cos(a) * N.y + Math.sin(a) * B.y),
+        p.z + r * (Math.cos(a) * N.z + Math.sin(a) * B.z),
       );
     }
   }
-  for (let i = 0; i < segments; i++) {
+  for (let i = 0; i < segments; i++)
     for (let j = 0; j < radial; j++) {
       const a = i * (radial + 1) + j, b = a + radial + 1;
       idx.push(a, b, a + 1, b, b + 1, a + 1);
     }
-  }
-  // 끝 캡
   const tc = pos.length / 3, tp = sPts[segments];
   pos.push(tp.x, tp.y, tp.z);
   const tr = segments * (radial + 1);
   for (let j = 0; j < radial; j++) idx.push(tr + j, tc, tr + j + 1);
-
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
@@ -83,7 +101,7 @@ function buildStrandGeo(
   return geo;
 }
 
-// ── 가변 반지름 튜브 (콧수염용: 가운데 두껍고 양끝 가늘게) ─────────────────
+// ── 콧수염 튜브 ───────────────────────────────────────────────────────────
 function buildTaperedTube(
   curve: THREE.CatmullRomCurve3,
   segments: number, radial: number,
@@ -98,20 +116,18 @@ function buildTaperedTube(
     const p = sPts[i], N = frames.normals[i], B = frames.binormals[i];
     for (let j = 0; j <= radial; j++) {
       const a = (j / radial) * Math.PI * 2;
-      const ca = Math.cos(a), sa = Math.sin(a);
       pos.push(
-        p.x + r * (ca * N.x + sa * B.x),
-        p.y + r * (ca * N.y + sa * B.y),
-        p.z + r * (ca * N.z + sa * B.z),
+        p.x + r * (Math.cos(a) * N.x + Math.sin(a) * B.x),
+        p.y + r * (Math.cos(a) * N.y + Math.sin(a) * B.y),
+        p.z + r * (Math.cos(a) * N.z + Math.sin(a) * B.z),
       );
     }
   }
-  for (let i = 0; i < segments; i++) {
+  for (let i = 0; i < segments; i++)
     for (let j = 0; j < radial; j++) {
       const a = i * (radial + 1) + j, b = a + radial + 1;
       idx.push(a, b, a + 1, b, b + 1, a + 1);
     }
-  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
@@ -119,51 +135,121 @@ function buildTaperedTube(
   return geo;
 }
 
-// ── 공개 타입 ─────────────────────────────────────────────────────────────
+// ── 타입 ──────────────────────────────────────────────────────────────────
 export type StrandData = {
   id:   number;
   zone: "jaw" | "sideburn";
   root: THREE.Vector3;
-  nrm:  THREE.Vector3; // 표면 법선 (월드 변환 적용)
-  dir:  THREE.Vector3; // nrm + 중력 혼합 방향
+  nrm:  THREE.Vector3;
   len:  number;
+  wbX:  number; // 고정 흔들림 계수 [-1,1]
+  wbY:  number;
+  tgX:  THREE.Vector3; // 법선 접선 X
+  tgY:  THREE.Vector3; // 법선 접선 Y
 };
 
-// ─────────────────────────────────────────────────────────────────────────
+// ── FPS + 가닥 수 표시 (Canvas 내부 컴포넌트) ─────────────────────────────
+function PerfDisplay({ strandCount }: { strandCount: number }) {
+  const divRef = useRef<HTMLDivElement>(null);
+  const f = useRef({ frames: 0, last: 0 });
+
+  useFrame((state) => {
+    f.current.frames++;
+    const now = state.clock.elapsedTime;
+    if (now - f.current.last >= 1.0) {
+      const fps = Math.round(f.current.frames / (now - f.current.last));
+      f.current.frames = 0;
+      f.current.last = now;
+      if (divRef.current)
+        divRef.current.textContent =
+          `${fps} fps  |  가닥 ${strandCount} × 3층 = ${strandCount * 3}`;
+    }
+  });
+
+  return (
+    <Html fullscreen zIndexRange={[100, 0]}>
+      <div
+        ref={divRef}
+        style={{
+          position: "fixed", top: 56, left: 16,
+          fontFamily: "monospace", fontSize: 11,
+          color: "#333", background: "rgba(255,255,255,0.78)",
+          padding: "3px 8px", borderRadius: 4, pointerEvents: "none",
+        }}
+      >
+        -- fps  |  가닥 {strandCount} × 3층 = {strandCount * 3}
+      </div>
+    </Html>
+  );
+}
+
+// ── 메인 컴포넌트 ─────────────────────────────────────────────────────────
 export function SantaBeard({
   faceX,
   pulledIds = [],
+  paintMode = false,
 }: {
   faceX: number;
   pulledIds?: number[];
+  paintMode?: boolean;
 }) {
   const { scene } = useGLTF("/models/santa-head.glb");
 
+  const [regionData, setRegionData] = useState<{
+    jaw: Set<number>;
+    sideburn: Set<number>;
+  } | null>(null);
+
+  useEffect(() => {
+    fetch("/beard-region.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: RegionData | null) => {
+        if (!data) return;
+        setRegionData({
+          jaw:      new Set(data.jaw ?? []),
+          sideburn: new Set(data.sideburn ?? []),
+        });
+      })
+      .catch(() => {});
+  }, []);
+
   const {
-    beardAmount,
-    jawCount, sideburnCount,
+    beardAmount, jawCount, sideburnCount,
     maxLen, minLen, sideburnLen,
     rootR, tipR, strandCurve,
-    embedDepth, outerOffset, gravityMix, minSpacing,
-    showRoots,
+    gravityMix, wobbleAmount,
+    showRoots, showStats,
+    innerLenR, midLenR, outerLenR,
+    innerSurfOff, midSurfOff, outerSurfOff,
+    innerGravF, midGravF, outerGravF,
     mustY, mustSpreadX, mustMidR, mustEndR, mustCurlY,
   } = useControls("수염 가닥", {
     beardAmount:   { value: 1.0,  min: 0, max: 1,     step: 0.01,  label: "수염량 (0~1)" },
-    jawCount:      { value: 150,  min: 20, max: 400,  step: 10,    label: "턱 가닥 수" },
-    sideburnCount: { value: 50,   min: 10, max: 150,  step: 5,     label: "구레나룻 가닥 수 (한쪽)" },
-    maxLen:        { value: 0.14, min: 0.04, max: 0.30, step: 0.005, label: "최대 길이 (턱 아래)" },
-    minLen:        { value: 0.07, min: 0.02, max: 0.15, step: 0.005, label: "최소 길이 (턱 옆)" },
-    sideburnLen:   { value: 0.05, min: 0.01, max: 0.12, step: 0.002, label: "구레나룻 길이" },
-    rootR:         { value: 0.012, min: 0.004, max: 0.030, step: 0.001, label: "뿌리 굵기" },
-    tipR:          { value: 0.004, min: 0.001, max: 0.012, step: 0.001, label: "끝 굵기" },
-    strandCurve:   { value: 0.030, min: 0, max: 0.10, step: 0.002, label: "휨" },
-    embedDepth:    { value: 0.008, min: 0, max: 0.03, step: 0.001, label: "박히는 깊이" },
-    outerOffset:   { value: 0.015, min: 0, max: 0.06, step: 0.002, label: "바깥 층 뻗기" },
-    gravityMix:    { value: 0.45,  min: 0, max: 1,    step: 0.05,  label: "중력 혼합" },
-    minSpacing:    { value: 0.040, min: 0.010, max: 0.10, step: 0.005, label: "최소 간격" },
-    showRoots:     { value: true,                                        label: "뿌리 점 보기 (디버그)" },
+    jawCount:      { value: 500,  min: 50, max: 2500,  step: 50,    label: "턱 가닥 수" },
+    sideburnCount: { value: 100,  min: 20, max: 500,   step: 20,    label: "구레나룻 (한쪽)" },
+    maxLen:        { value: 0.26, min: 0.08, max: 0.50, step: 0.005, label: "최대 길이 (턱 아래)" },
+    minLen:        { value: 0.09, min: 0.03, max: 0.20, step: 0.005, label: "최소 길이 (턱 옆)" },
+    sideburnLen:   { value: 0.08, min: 0.02, max: 0.15, step: 0.005, label: "구레나룻 길이" },
+    rootR:         { value: 0.011, min: 0.004, max: 0.030, step: 0.001, label: "뿌리 굵기" },
+    tipR:          { value: 0.003, min: 0.001, max: 0.010, step: 0.001, label: "끝 굵기" },
+    strandCurve:   { value: 0.06,  min: 0, max: 0.20,  step: 0.005, label: "가닥 휨" },
+    gravityMix:    { value: 0.60,  min: 0, max: 1,     step: 0.05,  label: "중력 혼합" },
+    wobbleAmount:  { value: 0.06,  min: 0, max: 0.25,  step: 0.01,  label: "방향 흔들림" },
+    showRoots:     { value: false,                                      label: "뿌리 디버그" },
+    showStats:     { value: true,                                       label: "FPS/가닥 수 표시" },
+    "3층 구조": folder({
+      innerLenR:    { value: 0.42, min: 0.1, max: 1.0,  step: 0.02, label: "안쪽 길이 비율" },
+      midLenR:      { value: 0.70, min: 0.1, max: 1.2,  step: 0.02, label: "가운데 길이 비율" },
+      outerLenR:    { value: 1.00, min: 0.5, max: 1.50, step: 0.02, label: "바깥 길이 비율" },
+      innerSurfOff: { value: -0.006, min: -0.025, max: 0.010, step: 0.001, label: "안쪽 오프셋 (음=파묻힘)" },
+      midSurfOff:   { value:  0.004, min: -0.010, max: 0.040, step: 0.001, label: "가운데 오프셋" },
+      outerSurfOff: { value:  0.020, min:  0.000, max: 0.080, step: 0.002, label: "바깥 오프셋" },
+      innerGravF:   { value: 0.70, min: 0, max: 1.5, step: 0.05, label: "안쪽 중력 배율" },
+      midGravF:     { value: 0.90, min: 0, max: 1.5, step: 0.05, label: "가운데 중력 배율" },
+      outerGravF:   { value: 1.10, min: 0, max: 1.5, step: 0.05, label: "바깥 중력 배율" },
+    }, { collapsed: true }),
     콧수염: folder({
-      mustY:       { value: MOUTH_BOT + MOUTH_CR - 0.004, min: 0.20, max: 0.35, step: 0.002, label: "높이 미세조정" },
+      mustY:       { value: MOUTH_BOT + MOUTH_CR - 0.004, min: 0.20, max: 0.35, step: 0.002, label: "높이" },
       mustSpreadX: { value: 0.085, min: 0.03, max: 0.18, step: 0.005, label: "좌우 길이" },
       mustMidR:    { value: 0.028, min: 0.01, max: 0.06, step: 0.002, label: "가운데 두께" },
       mustEndR:    { value: 0.009, min: 0.002, max: 0.025, step: 0.001, label: "끝 두께" },
@@ -179,12 +265,27 @@ export function SantaBeard({
     [],
   );
 
-  // ── 1. 표면 샘플링 ─────────────────────────────────────────────────────
-  // MeshSurfaceSampler는 메시 로컬 좌표로 뽑음.
-  // headMesh.matrixWorld 를 적용하면 → GLB 루트 로컬 = scale=3 그룹 로컬 좌표로 변환됨.
-  // (primitive object={head} 는 scale=3 그룹의 직속 자식, 별도 position 없음)
+  // ── 3가지 가닥 지오메트리 (층마다 다른 면 수, 휨) ─────────────────────
+  const strandGeoInner = useMemo(
+    () => buildStrandGeo(rootR * 0.85, tipR, 4, 4, strandCurve * 0.1),
+    [rootR, tipR, strandCurve],
+  );
+  const strandGeoMid = useMemo(
+    () => buildStrandGeo(rootR, tipR, 5, 5, strandCurve * 0.5),
+    [rootR, tipR, strandCurve],
+  );
+  const strandGeoOuter = useMemo(
+    () => buildStrandGeo(rootR * 1.1, tipR, 6, 6, strandCurve),
+    [rootR, tipR, strandCurve],
+  );
+
+  // ── 1. 표면 샘플링 ────────────────────────────────────────────────────
   const sampledPoints = useMemo(() => {
-    // 버텍스 수 가장 많은 메시 = 머리 메시
+    type C = { gPos: THREE.Vector3; nrm: THREE.Vector3; zone: "jaw" | "sideburn" };
+    if (!regionData) return [] as C[];
+    const { jaw: jawFaces, sideburn: sideburnFaces } = regionData;
+    if (jawFaces.size === 0 && sideburnFaces.size === 0) return [] as C[];
+
     let headMesh: THREE.Mesh | null = null;
     let maxV = 0;
     scene.traverse((o) => {
@@ -193,82 +294,58 @@ export function SantaBeard({
       const c = m.geometry?.attributes?.position?.count ?? 0;
       if (c > maxV) { maxV = c; headMesh = m; }
     });
-    if (!headMesh) return [] as { gPos: THREE.Vector3; nrm: THREE.Vector3; zone: "jaw" | "sideburn" }[];
+    if (!headMesh) return [] as C[];
 
-    // GLB 내부 노드 계층의 matrixWorld 계산 (scene이 루트, 마운트 전에도 동작)
-    const hm = headMesh as THREE.Mesh; // 위 null 체크로 보장됨
+    const hm = headMesh as THREE.Mesh;
     scene.updateMatrixWorld(true);
-    const meshMat  = hm.matrixWorld.clone();
-    const normMat  = new THREE.Matrix3().getNormalMatrix(meshMat);
+    const meshMat = hm.matrixWorld.clone();
+    const normMat = new THREE.Matrix3().getNormalMatrix(meshMat);
 
-    // 고정 시드로 Math.random 교체 → 새로고침해도 같은 위치
     const rng = makeRng(42);
     const origRandom = Math.random;
     Math.random = rng;
-    const sampler = new MeshSurfaceSampler(hm).build();
-    const tPos = new THREE.Vector3(), tNrm = new THREE.Vector3();
 
-    type C = { gPos: THREE.Vector3; nrm: THREE.Vector3; zone: "jaw" | "sideburn" };
+    const tPos = new THREE.Vector3(), tNrm = new THREE.Vector3();
     const cands: C[] = [];
 
-    for (let i = 0; i < 8000; i++) {
-      sampler.sample(tPos, tNrm);
-
-      // 메시 로컬 → scale=3 그룹 로컬 좌표
-      const gPos = tPos.clone().applyMatrix4(meshMat);
-      const nrm  = tNrm.clone().applyMatrix3(normMat).normalize();
-
-      if (nrm.z < -0.15) continue; // 뒤통수 제외
-
-      const y    = gPos.y;
-      const absX = Math.abs(gPos.x);
-
-      // 턱수염 영역: 입 아랫선 아래, 앞면 또는 아랫면
-      if (y < MOUTH_BOT && y > MOUTH_BOT - 0.35) {
-        if (nrm.z > 0.08 || nrm.y < -0.15 || absX < 0.18) {
-          cands.push({ gPos, nrm, zone: "jaw" });
-        }
+    const sampleZone = (faceSet: Set<number>, zone: "jaw" | "sideburn", count: number) => {
+      if (faceSet.size === 0) return;
+      const subGeo  = extractFaces(hm.geometry, faceSet);
+      const sampler = new MeshSurfaceSampler(new THREE.Mesh(subGeo)).build();
+      for (let i = 0; i < count; i++) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (sampler as any).sample(tPos, tNrm);
+        const gPos = tPos.clone().applyMatrix4(meshMat);
+        const nrm  = tNrm.clone().applyMatrix3(normMat).normalize();
+        if (nrm.z < -0.1) continue; // 뒤통수 제외
+        cands.push({ gPos, nrm, zone });
       }
-      // 구레나룻 영역: 모자 아래~입 위, 얼굴 옆면
-      else if (y >= MOUTH_BOT && y <= HAT_BRIM && absX > BLUSH_X - 0.02) {
-        if (Math.abs(nrm.x) > 0.28) {
-          cands.push({ gPos, nrm, zone: "sideburn" });
-        }
-      }
-    }
+      subGeo.dispose();
+    };
+
+    // Poisson disk 없이 대량 샘플링 → strandData에서 개수 제한
+    sampleZone(jawFaces,      "jaw",      12000);
+    sampleZone(sideburnFaces, "sideburn",  5000);
+
     Math.random = origRandom;
+    return cands;
+  }, [scene, regionData]);
 
-    // 최소 간격 필터 (Poisson-disk 근사)
-    const minSq = minSpacing * minSpacing;
-    const accepted: C[] = [];
-    for (const c of cands) {
-      let ok = true;
-      for (const a of accepted) {
-        if (a.gPos.distanceToSquared(c.gPos) < minSq) { ok = false; break; }
-      }
-      if (ok) accepted.push(c);
-    }
-    return accepted;
-  }, [scene, minSpacing]);
-
-  // ── 2. 가닥 데이터 생성 ───────────────────────────────────────────────
+  // ── 2. 가닥 데이터 (wobble 포함) ────────────────────────────────────
   const { strandData, shuffleOrder } = useMemo(() => {
-    const down   = new THREE.Vector3(0, -1, 0);
+    const down    = new THREE.Vector3(0, -1, 0);
+    const worldUp = new THREE.Vector3(0,  1, 0);
     let jawN = 0, sideN = 0;
     const strands: StrandData[] = [];
 
     for (const { gPos, nrm, zone } of sampledPoints) {
-      if (zone === "jaw"      && jawN  >= jawCount)        continue;
+      if (zone === "jaw"      && jawN  >= jawCount)          continue;
       if (zone === "sideburn" && sideN >= sideburnCount * 2) continue;
-
-      const dir = nrm.clone()
-        .multiplyScalar(1 - gravityMix)
-        .addScaledVector(down, gravityMix)
-        .normalize();
 
       let len: number;
       if (zone === "jaw") {
-        const lateralT = Math.min(1, Math.abs(gPos.x) / 0.20);
+        // 가운데(x=0)가 가장 길고 옆으로 갈수록 짧아짐
+        const lateralT = Math.min(1, Math.abs(gPos.x) / 0.22);
         len = maxLen - (maxLen - minLen) * lateralT;
         jawN++;
       } else {
@@ -276,92 +353,105 @@ export function SantaBeard({
         sideN++;
       }
 
-      strands.push({ id: strands.length, zone, root: gPos.clone(), nrm: nrm.clone(), dir, len });
+      // 접선 프레임 (nrm 기준)
+      let tgX = new THREE.Vector3().crossVectors(nrm, worldUp);
+      if (tgX.lengthSq() < 0.0001) tgX.set(1, 0, 0);
+      else tgX.normalize();
+      const tgY = new THREE.Vector3().crossVectors(nrm, tgX).normalize();
+
+      const rngS = makeRng(strands.length * 17 + 42);
+      strands.push({
+        id: strands.length, zone,
+        root: gPos.clone(), nrm: nrm.clone(),
+        len,
+        wbX: (rngS() - 0.5) * 2,
+        wbY: (rngS() - 0.5) * 2,
+        tgX: tgX.clone(),
+        tgY: tgY.clone(),
+        // dir removed — computed per-layer in matrix step
+      } as StrandData);
     }
 
+    // beardAmount 페이드용 셔플
     const order = seededShuffle(strands.map((_, i) => i), 1234);
     return { strandData: strands, shuffleOrder: order };
-  }, [sampledPoints, jawCount, sideburnCount, maxLen, minLen, sideburnLen, gravityMix]);
+  }, [sampledPoints, jawCount, sideburnCount, maxLen, minLen, sideburnLen]);
 
-  // ── 3. 인스턴스 매트릭스 (내층 + 외층) ───────────────────────────────
-  // shuffleOrder 순서로 저장 → instance i = shuffleOrder[i>>1] 번 가닥, i&1 = 레이어
-  const sortedMatrices = useMemo(() => {
+  // ── 3. 3층 매트릭스 ───────────────────────────────────────────────────
+  const { innerMats, midMats, outerMats } = useMemo(() => {
     const up   = new THREE.Vector3(0, 1, 0);
     const down = new THREE.Vector3(0, -1, 0);
-    const result: THREE.Matrix4[] = [];
+    const inner: THREE.Matrix4[] = [];
+    const mid:   THREE.Matrix4[] = [];
+    const outer: THREE.Matrix4[] = [];
 
     for (const si of shuffleOrder) {
       const s = strandData[si];
 
-      // 내층: 표면 안으로 embedDepth만큼 박힘, 중력 혼합
-      const innerDir = s.dir.clone(); // 이미 중력 혼합됨
-      const innerPos = s.root.clone().addScaledVector(s.dir, -embedDepth);
-      const innerQ   = new THREE.Quaternion().setFromUnitVectors(up, innerDir);
-      result.push(
-        new THREE.Matrix4().compose(
-          innerPos, innerQ, new THREE.Vector3(1, s.len, 1),
-        ),
-      );
+      // 고정 흔들림 벡터
+      const wobble = s.tgX.clone()
+        .multiplyScalar(s.wbX * wobbleAmount)
+        .addScaledVector(s.tgY, s.wbY * wobbleAmount);
 
-      // 외층: 표면에서 outerOffset만큼 나옴, 중력 덜 섞어서 더 뻗음
-      const outerDir   = s.nrm.clone()
-        .multiplyScalar(1 - gravityMix * 0.5)
-        .addScaledVector(down, gravityMix * 0.5)
-        .normalize();
-      const outerPos   = s.root.clone().addScaledVector(s.nrm, outerOffset);
-      const outerQ     = new THREE.Quaternion().setFromUnitVectors(up, outerDir);
-      result.push(
-        new THREE.Matrix4().compose(
-          outerPos, outerQ, new THREE.Vector3(1, s.len, 1),
-        ),
-      );
+      const makeMatrix = (surfOff: number, gravF: number, lenR: number): THREE.Matrix4 => {
+        const gm  = Math.min(gravityMix * gravF, 1.0);
+        const dir = s.nrm.clone()
+          .multiplyScalar(1 - gm)
+          .addScaledVector(down, gm)
+          .add(wobble)
+          .normalize();
+        const pos = s.root.clone().addScaledVector(s.nrm, surfOff);
+        const q   = new THREE.Quaternion().setFromUnitVectors(up, dir);
+        return new THREE.Matrix4().compose(pos, q, new THREE.Vector3(1, s.len * lenR, 1));
+      };
+
+      inner.push(makeMatrix(innerSurfOff, innerGravF, innerLenR));
+      mid.push(  makeMatrix(midSurfOff,   midGravF,   midLenR));
+      outer.push(makeMatrix(outerSurfOff, outerGravF, outerLenR));
     }
-    return result;
-  }, [strandData, shuffleOrder, embedDepth, outerOffset, gravityMix]);
+    return { innerMats: inner, midMats: mid, outerMats: outer };
+  }, [
+    strandData, shuffleOrder,
+    gravityMix, wobbleAmount,
+    innerLenR, midLenR, outerLenR,
+    innerSurfOff, midSurfOff, outerSurfOff,
+    innerGravF, midGravF, outerGravF,
+  ]);
 
   // ── 4. InstancedMesh 업데이트 ─────────────────────────────────────────
-  const meshRef = useRef<THREE.InstancedMesh>(null);
-  const ZERO    = useMemo(() => new THREE.Matrix4().scale(new THREE.Vector3()), []);
+  const innerRef = useRef<THREE.InstancedMesh>(null);
+  const midRef   = useRef<THREE.InstancedMesh>(null);
+  const outerRef = useRef<THREE.InstancedMesh>(null);
+  const ZERO     = useMemo(() => new THREE.Matrix4().scale(new THREE.Vector3()), []);
 
   useEffect(() => {
-    const mesh = meshRef.current;
-    if (!mesh || sortedMatrices.length === 0) return;
+    const visStrands = Math.round(shuffleOrder.length * beardAmount);
+    const pulledSet  = new Set(pulledIds);
 
-    if (showRoots) {
-      // 디버그 모드: 가닥 숨김
-      mesh.count = 0;
-      return;
-    }
+    const updateMesh = (mesh: THREE.InstancedMesh | null, mats: THREE.Matrix4[]) => {
+      if (!mesh || mats.length === 0) return;
+      if (showRoots) { mesh.count = 0; return; }
+      for (let i = 0; i < mats.length; i++) {
+        const pulled = pulledSet.has(strandData[shuffleOrder[i]]?.id ?? -1);
+        mesh.setMatrixAt(i, pulled ? ZERO : mats[i]);
+      }
+      mesh.count = Math.min(visStrands, mats.length);
+      mesh.instanceMatrix.needsUpdate = true;
+    };
 
-    const totalStrands  = shuffleOrder.length;
-    const visStrands    = Math.round(totalStrands * beardAmount);
-    const visInstances  = visStrands * 2; // 2 layers per strand
-    const pulledSet     = new Set(pulledIds);
+    updateMesh(innerRef.current, innerMats);
+    updateMesh(midRef.current,   midMats);
+    updateMesh(outerRef.current, outerMats);
+  }, [innerMats, midMats, outerMats, shuffleOrder, strandData, beardAmount, pulledIds, ZERO, showRoots]);
 
-    for (let i = 0; i < sortedMatrices.length; i++) {
-      const si      = shuffleOrder[Math.floor(i / 2)];
-      const pulled  = pulledSet.has(strandData[si]?.id ?? -1);
-      mesh.setMatrixAt(i, pulled ? ZERO : sortedMatrices[i]);
-    }
-
-    mesh.count = Math.min(visInstances, sortedMatrices.length);
-    mesh.instanceMatrix.needsUpdate = true;
-  }, [sortedMatrices, shuffleOrder, strandData, beardAmount, pulledIds, ZERO, showRoots]);
-
-  // ── 5. 가닥 지오메트리 ────────────────────────────────────────────────
-  const strandGeo = useMemo(
-    () => buildStrandGeo(rootR, tipR, 8, 6, strandCurve),
-    [rootR, tipR, strandCurve],
-  );
-
-  // ── 6. 콧수염 ─────────────────────────────────────────────────────────
+  // ── 5. 콧수염 ─────────────────────────────────────────────────────────
   const mustScale = Math.min(1, Math.max(0, beardAmount / 0.2));
 
   const mustGeoL = useMemo(() => {
     const pts = [
-      new THREE.Vector3(0,                    0,          0),
-      new THREE.Vector3(-mustSpreadX * 0.4,  -0.003,     -0.003),
-      new THREE.Vector3(-mustSpreadX * 0.78, -0.010,     -0.012),
+      new THREE.Vector3(0,                    0,         0),
+      new THREE.Vector3(-mustSpreadX * 0.4,  -0.003,    -0.003),
+      new THREE.Vector3(-mustSpreadX * 0.78, -0.010,    -0.012),
       new THREE.Vector3(-mustSpreadX,         mustCurlY, -0.018),
     ];
     return buildTaperedTube(new THREE.CatmullRomCurve3(pts), 24, 8, mustEndR, mustMidR);
@@ -369,29 +459,23 @@ export function SantaBeard({
 
   const mustGeoR = useMemo(() => {
     const pts = [
-      new THREE.Vector3(0,                   0,          0),
-      new THREE.Vector3(mustSpreadX * 0.4,  -0.003,     -0.003),
-      new THREE.Vector3(mustSpreadX * 0.78, -0.010,     -0.012),
+      new THREE.Vector3(0,                   0,         0),
+      new THREE.Vector3(mustSpreadX * 0.4,  -0.003,    -0.003),
+      new THREE.Vector3(mustSpreadX * 0.78, -0.010,    -0.012),
       new THREE.Vector3(mustSpreadX,         mustCurlY, -0.018),
     ];
     return buildTaperedTube(new THREE.CatmullRomCurve3(pts), 24, 8, mustEndR, mustMidR);
   }, [mustSpreadX, mustMidR, mustEndR, mustCurlY]);
 
-  // ── 디버그: 뿌리 위치에 빨간 구 ─────────────────────────────────────────
-  const debugGeo = useMemo(() => new THREE.SphereGeometry(0.01, 6, 6), []);
-  const debugMat = useMemo(
-    () => new THREE.MeshBasicMaterial({ color: "#ff2222" }),
-    [],
-  );
+  // ── 디버그 뿌리 ───────────────────────────────────────────────────────
+  const debugGeo = useMemo(() => new THREE.SphereGeometry(0.008, 4, 4), []);
+  const debugMat = useMemo(() => new THREE.MeshBasicMaterial({ color: "#ff2222" }), []);
   const debugRef = useRef<THREE.InstancedMesh>(null);
 
   useEffect(() => {
     const mesh = debugRef.current;
     if (!mesh) return;
-    if (!showRoots || strandData.length === 0) {
-      mesh.count = 0;
-      return;
-    }
+    if (!showRoots || strandData.length === 0) { mesh.count = 0; return; }
     const id = new THREE.Matrix4();
     for (let i = 0; i < strandData.length; i++) {
       id.setPosition(strandData[i].root);
@@ -401,17 +485,18 @@ export function SantaBeard({
     mesh.instanceMatrix.needsUpdate = true;
   }, [strandData, showRoots]);
 
+  if (paintMode) return null;
   if (beardAmount <= 0 && mustScale <= 0) return null;
 
   return (
     <group>
-      {/* 가닥 수염 (showRoots 중에는 숨김) */}
-      <instancedMesh ref={meshRef} args={[strandGeo, mat, MAX_INST]} />
-
-      {/* 디버그: 뿌리 점 */}
+      <instancedMesh ref={innerRef} args={[strandGeoInner, mat, MAX_INST]} />
+      <instancedMesh ref={midRef}   args={[strandGeoMid,   mat, MAX_INST]} />
+      <instancedMesh ref={outerRef} args={[strandGeoOuter, mat, MAX_INST]} />
       <instancedMesh ref={debugRef} args={[debugGeo, debugMat, Math.max(1, MAX_INST)]} />
 
-      {/* 콧수염 */}
+      {showStats && <PerfDisplay strandCount={strandData.length} />}
+
       {mustScale > 0 && (
         <group position={[faceX, mustY, MUST_Z]} scale={mustScale}>
           <mesh geometry={mustGeoL} material={mat} />

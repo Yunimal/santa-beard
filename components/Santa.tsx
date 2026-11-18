@@ -1,5 +1,5 @@
 "use client";
-import { useMemo } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { useGLTF, Center } from "@react-three/drei";
 import { useControls } from "leva";
 import * as THREE from "three";
@@ -9,6 +9,7 @@ import { SantaMouth } from "./SantaMouth";
 import { SantaCheeks, type BlushUniforms } from "./SantaCheeks";
 import { SantaEyes } from "./SantaEyes";
 import { SantaBeard } from "./SantaBeard";
+import { BeardPainter } from "./BeardPainter";
 
 export type { Expression };
 
@@ -48,7 +49,17 @@ const FRAG_INJECT = `
 `;
 // ────────────────────────────────────────────────────────────────────────────
 
-export function Santa({ expression = "idle" }: { expression?: Expression }) {
+export function Santa({
+  expression = "idle",
+  onPaintModeChange,
+}: {
+  expression?: Expression;
+  onPaintModeChange?: (v: boolean) => void;
+}) {
+  const [paintMode, setPaintMode] = useState(false);
+
+  useEffect(() => { onPaintModeChange?.(paintMode); }, [paintMode, onPaintModeChange]);
+
   const { faceX } = useControls("얼굴 조정", {
     faceX: { value: FACE.x, min: -0.3, max: 0.3, step: 0.005 },
   });
@@ -114,7 +125,8 @@ export function Santa({ expression = "idle" }: { expression?: Expression }) {
         <SantaMouth  expression={expression} faceX={faceX} />
         <SantaCheeks expression={expression} uniforms={blushUniforms} faceX={faceX} />
         <SantaEyes   expression={expression} faceX={faceX} />
-        <SantaBeard  faceX={faceX} />
+        <SantaBeard  faceX={faceX} paintMode={paintMode} />
+        <BeardPainter onPaintModeChange={setPaintMode} />
       </group>
     </Center>
   );
