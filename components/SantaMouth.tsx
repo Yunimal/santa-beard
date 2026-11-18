@@ -9,9 +9,9 @@ const MOUTH = {
   color:      "#c87c62",
   tubeRadius: 0.0147,
   segments:   20,
-  arcWidth:   0.06,
+  arcWidth:   0.07,
   arcDepth:   0.03,
-  y:          0.23,
+  y:          0.24,
   z:          0.3000,
 };
 

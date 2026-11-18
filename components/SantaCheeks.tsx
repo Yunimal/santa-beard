@@ -20,7 +20,7 @@ const BLUSH = {
   centerX:   0.12,
   centerY:   0.34,
   radiusX:   0.10,
-  radiusY:   0.065,
+  radiusY:   0.070,
   softness:  0.5,
 };
 

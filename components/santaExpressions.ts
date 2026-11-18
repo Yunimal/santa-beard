@@ -4,7 +4,7 @@ export type Expression = "idle" | "pull1" | "pull2" | "happy";
 
 export type ExprTarget = {
   // 눈썹: leva 기준값에서의 차이
-  dBrowTiltZ: number; dBrowGap: number; dBrowY: number;
+  dBrowTiltZ: number; dBrowGap: number; dBrowY: number; dBrowCurve: number;
   browAsymDelta: number; // 왼쪽에 더하고 오른쪽에서 뺌
   // 입: leva 기준값에서의 차이 (cy 기준 = -mouthArcDepth)
   dMouthCy1: number; dMouthCy2: number; dMouthWidth: number; dMouthY: number;
@@ -13,34 +13,38 @@ export type ExprTarget = {
   eyeAsymDelta: number; // 왼쪽에 더하고 오른쪽에서 뺌
 };
 
-// leva 기준값 (BROW.tiltZ=0.16, BROW.gap=0.03, BROW.y=0.48 / MOUTH.arcDepth=0.03, arcWidth=0.06, y=0.23)
+// leva 기준값 = idle 최종값 기준
+// (BROW: tiltZ=0.16, gap=0.06, y=0.40 / MOUTH: arcDepth=0.03, arcWidth=0.07, y=0.24)
 export const EXPR: Record<string, ExprTarget> = {
   idle: {
-    dBrowTiltZ: 0, dBrowGap: 0, dBrowY: 0,
+    dBrowTiltZ: 0.17, dBrowGap: 0.00, dBrowY: 0.07, dBrowCurve: 0,
     browAsymDelta: 0,
     dMouthCy1: 0, dMouthCy2: 0, dMouthWidth: 0, dMouthY: 0,
     blushOpacity: 0, eyelidClose: 0, painEyeAlpha: 0, happyEyeAlpha: 0,
     eyeAsymDelta: 0,
   },
   pull1: {
-    dBrowTiltZ: -0.38, dBrowGap: -0.04, dBrowY: -0.02,
+    // final: browTiltZ=0.44, browY=0.46, browGap=0.02, cy=0.01, mouthWidth=0.07, mouthY=0.23
+    dBrowTiltZ:  0.28, dBrowGap: -0.04, dBrowY: 0.06, dBrowCurve: -0.010,
     browAsymDelta: -0.10,
-    dMouthCy1: 0.038, dMouthCy2: 0.038, dMouthWidth: -0.005, dMouthY: 0,
-    blushOpacity: 0.4, eyelidClose: 0.35, painEyeAlpha: 0, happyEyeAlpha: 0,
-    eyeAsymDelta: 0.25,
+    dMouthCy1: 0.04, dMouthCy2: 0.04, dMouthWidth: 0.00, dMouthY: -0.01,
+    blushOpacity: 0.32, eyelidClose: 0.35, painEyeAlpha: 0, happyEyeAlpha: 0,
+    eyeAsymDelta: 0.225,
   },
   pull2: {
-    dBrowTiltZ: 0.22, dBrowGap: 0.01, dBrowY: 0.02,
+    // final: browTiltZ=0.72, browY=0.45, browGap=0.02, cy1=0.03,cy2=-0.02, mouthWidth=0.09, mouthY=0.23
+    dBrowTiltZ:  0.56, dBrowGap: -0.04, dBrowY: 0.05, dBrowCurve: -0.010,
     browAsymDelta: -0.18,
-    dMouthCy1: 0.055, dMouthCy2: 0.005, dMouthWidth: 0.010, dMouthY: 0.005,
-    blushOpacity: 0.8, eyelidClose: 0.65, painEyeAlpha: 0, happyEyeAlpha: 0,
-    eyeAsymDelta: 0.35,
+    dMouthCy1: 0.06, dMouthCy2: 0.01, dMouthWidth: 0.02, dMouthY: -0.01,
+    blushOpacity: 0.52, eyelidClose: 0.65, painEyeAlpha: 0, happyEyeAlpha: 0,
+    eyeAsymDelta: 0.105,
   },
   happy: {
-    dBrowTiltZ: -0.08, dBrowGap: -0.03, dBrowY: 0.05,
+    // final: browTiltZ=0.08, browY=0.45, browGap=0.03, cy=-0.04, mouthWidth=0.11, mouthY=0.26
+    dBrowTiltZ: -0.08, dBrowGap: -0.03, dBrowY: 0.05, dBrowCurve: 0,
     browAsymDelta: 0,
-    dMouthCy1: -0.040, dMouthCy2: -0.040, dMouthWidth: 0.030, dMouthY: -0.010,
-    blushOpacity: 0.3, eyelidClose: 1, painEyeAlpha: 0, happyEyeAlpha: 1,
+    dMouthCy1: -0.01, dMouthCy2: -0.01, dMouthWidth: 0.04, dMouthY: 0.02,
+    blushOpacity: 0.30, eyelidClose: 1, painEyeAlpha: 0, happyEyeAlpha: 1,
     eyeAsymDelta: 0,
   },
 };
