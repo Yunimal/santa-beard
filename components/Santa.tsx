@@ -52,9 +52,11 @@ const FRAG_INJECT = `
 export function Santa({
   expression = "idle",
   onPaintModeChange,
+  santaY = 0,
 }: {
   expression?: Expression;
   onPaintModeChange?: (v: boolean) => void;
+  santaY?: number;
 }) {
   const [paintMode, setPaintMode] = useState(false);
 
@@ -118,6 +120,7 @@ export function Santa({
   }, [scene, blushUniforms]);
 
   return (
+    <group position-y={santaY}>
     <Center>
       <group scale={3}>
         <primitive object={head} />
@@ -129,5 +132,6 @@ export function Santa({
         <BeardPainter onPaintModeChange={setPaintMode} />
       </group>
     </Center>
+    </group>
   );
 }

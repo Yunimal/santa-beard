@@ -1,22 +1,80 @@
 "use client";
-import { Suspense, useState } from "react";
-import { Canvas } from "@react-three/fiber";
+import { Suspense, useState, useEffect } from "react";
+import { Canvas, useThree } from "@react-three/fiber";
 import { OrbitControls, Float, Environment, ContactShadows } from "@react-three/drei";
+import { useControls } from "leva";
 import { Santa, Expression } from "@/components/Santa";
 import { DevPanel } from "@/components/DevPanel";
 
+// ── 카메라 컨트롤러 (Canvas 안에서만 useThree 사용 가능) ───────────────────
+function CameraController({
+  santaY,
+  cameraYOffset,
+  cameraZ,
+  targetYOffset,
+  cameraTilt,
+  paintMode,
+}: {
+  santaY: number;
+  cameraYOffset: number;
+  cameraZ: number;
+  targetYOffset: number;
+  cameraTilt: number;
+  paintMode: boolean;
+}) {
+  const { camera, controls, size } = useThree();
+
+  useEffect(() => {
+    if (!controls) return;
+
+    const aspect = size.width / size.height;
+    // 세로 화면(폰)에서 카메라를 비율에 맞게 뒤로 물림
+    const responsiveZ = aspect >= 1 ? cameraZ : cameraZ / aspect;
+
+    const tiltRad = (cameraTilt * Math.PI) / 180;
+    const targetY = santaY + targetYOffset;
+    const camY   = targetY + cameraYOffset + responsiveZ * Math.sin(tiltRad);
+    const camZ   = responsiveZ * Math.cos(tiltRad);
+
+    camera.position.set(0, camY, camZ);
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const orbits = controls as any;
+    orbits.target.set(0, targetY, 0);
+    orbits.update(); // zero delta → position unchanged, lookAt 갱신
+  }, [santaY, cameraYOffset, cameraZ, targetYOffset, cameraTilt, camera, controls, size]);
+
+  return <OrbitControls makeDefault enabled={!paintMode} />;
+}
+
+// ── 메인 페이지 ──────────────────────────────────────────────────────────────
 export default function Home() {
   const [expression, setExpression] = useState<Expression>("idle");
   const [paintMode, setPaintMode]   = useState(false);
 
+  const { santaY } = useControls("움직임", {
+    santaY: { value: 0, min: -3, max: 3, step: 0.05, label: "Y 위치" },
+  });
+
+  const { cameraYOffset, cameraZ, targetYOffset, cameraTilt } = useControls("카메라", {
+    cameraYOffset: { value: 0, min: -3, max: 3,  step: 0.05, label: "카메라 높이 보정" },
+    cameraZ:       { value: 5, min: 1,  max: 15, step: 0.1,  label: "카메라 거리" },
+    targetYOffset: { value: 0, min: -3, max: 3,  step: 0.05, label: "바라보는 높이 보정" },
+    cameraTilt:    { value: 5, min: 0,  max: 30, step: 1,    label: "내려다보는 각도 (°)" },
+  });
+
   return (
     <div style={{ width: "100vw", height: "100vh", background: "#fffbea" }}>
       <DevPanel expression={expression} onSelect={setExpression} />
-      <Canvas camera={{ position: [0, 0, 5] }}>
+      <Canvas camera={{ position: [0, 0.5, 5] }}>
         <Environment preset="studio" />
         <Suspense fallback={null}>
           <Float speed={1.5} floatIntensity={0.6} rotationIntensity={0} floatingRange={[-0.1, 0.1]}>
-            <Santa expression={expression} onPaintModeChange={setPaintMode} />
+            <Santa
+              expression={expression}
+              onPaintModeChange={setPaintMode}
+              santaY={santaY}
+            />
           </Float>
           <ContactShadows
             position={[0, -2.2, 0]}
@@ -26,7 +84,14 @@ export default function Home() {
             far={3}
           />
         </Suspense>
-        <OrbitControls enabled={!paintMode} />
+        <CameraController
+          santaY={santaY}
+          cameraYOffset={cameraYOffset}
+          cameraZ={cameraZ}
+          targetYOffset={targetYOffset}
+          cameraTilt={cameraTilt}
+          paintMode={paintMode}
+        />
       </Canvas>
     </div>
   );
