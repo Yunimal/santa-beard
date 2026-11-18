@@ -6,44 +6,54 @@ export type ExprTarget = {
   // 눈썹: leva 기준값에서의 차이
   dBrowTiltZ: number; dBrowGap: number; dBrowY: number; dBrowCurve: number;
   browAsymDelta: number; // 왼쪽에 더하고 오른쪽에서 뺌
-  // 입: leva 기준값에서의 차이 (cy 기준 = -mouthArcDepth)
-  dMouthCy1: number; dMouthCy2: number; dMouthWidth: number; dMouthY: number;
+  // 입: leva 기준값에서의 차이 (기준 = MOUTH의 기본 높이값)
+  dMouthYLeft: number; dMouthYLeftPeak: number; dMouthYCenter: number;
+  dMouthYRightPeak: number; dMouthYRight: number;
+  dMouthWidth: number; dMouthY: number;
   blushOpacity: number;
   eyelidClose: number; painEyeAlpha: number; happyEyeAlpha: number;
   eyeAsymDelta: number; // 왼쪽에 더하고 오른쪽에서 뺌
 };
 
-// leva 기준값 = idle 최종값 기준
-// (BROW: tiltZ=0.16, gap=0.06, y=0.40 / MOUTH: arcDepth=0.03, arcWidth=0.07, y=0.24)
+// 입 기준값 (MOUTH 상수와 맞춤):
+//   yLeft=0.00  yLeftPeak=-0.025  yCenter=-0.030  yRightPeak=-0.025  yRight=0.00
+//   width=0.07  y=0.24
 export const EXPR: Record<string, ExprTarget> = {
   idle: {
     dBrowTiltZ: 0.17, dBrowGap: 0.00, dBrowY: 0.07, dBrowCurve: 0,
     browAsymDelta: 0,
-    dMouthCy1: 0, dMouthCy2: 0, dMouthWidth: 0, dMouthY: 0,
+    dMouthYLeft: 0, dMouthYLeftPeak: 0, dMouthYCenter: 0, dMouthYRightPeak: 0, dMouthYRight: 0,
+    dMouthWidth: 0, dMouthY: 0,
     blushOpacity: 0, eyelidClose: 0, painEyeAlpha: 0, happyEyeAlpha: 0,
     eyeAsymDelta: 0,
   },
   pull1: {
-    // final: browTiltZ=0.44, browY=0.46, browGap=0.02, cy=0.01, mouthWidth=0.07, mouthY=0.23
+    // 입: 봉우리가 살짝 위로 올라와 꽉 다문 느낌
+    // 최종 절대값: (0, +0.01, +0.01, +0.01, 0)
     dBrowTiltZ:  0.28, dBrowGap: -0.04, dBrowY: 0.06, dBrowCurve: -0.010,
     browAsymDelta: -0.10,
-    dMouthCy1: 0.04, dMouthCy2: 0.04, dMouthWidth: 0.00, dMouthY: -0.01,
+    dMouthYLeft: 0, dMouthYLeftPeak: 0.035, dMouthYCenter: 0.040, dMouthYRightPeak: 0.035, dMouthYRight: 0,
+    dMouthWidth: 0.00, dMouthY: -0.01,
     blushOpacity: 0.32, eyelidClose: 0.35, painEyeAlpha: 0, happyEyeAlpha: 0,
     eyeAsymDelta: 0.225,
   },
   pull2: {
-    // final: browTiltZ=0.72, browY=0.45, browGap=0.02, cy1=0.03,cy2=-0.02, mouthWidth=0.09, mouthY=0.23
+    // 입: 물결/꾸불꾸불 (왼쪽 봉우리 高 → 가운데 低 → 오른쪽 봉우리 高)
+    // 최종 절대값: (0, +0.040, -0.040, +0.025, -0.010)
     dBrowTiltZ:  0.56, dBrowGap: -0.04, dBrowY: 0.05, dBrowCurve: -0.010,
     browAsymDelta: -0.18,
-    dMouthCy1: 0.06, dMouthCy2: 0.01, dMouthWidth: 0.02, dMouthY: -0.01,
+    dMouthYLeft: 0, dMouthYLeftPeak: 0.065, dMouthYCenter: -0.010, dMouthYRightPeak: 0.050, dMouthYRight: -0.010,
+    dMouthWidth: 0.02, dMouthY: -0.01,
     blushOpacity: 0.52, eyelidClose: 0.65, painEyeAlpha: 0, happyEyeAlpha: 0,
     eyeAsymDelta: 0.105,
   },
   happy: {
-    // final: browTiltZ=0.08, browY=0.45, browGap=0.03, cy=-0.04, mouthWidth=0.11, mouthY=0.26
+    // 입: 더 넓고 깊은 미소
+    // 최종 절대값: (0, -0.040, -0.040, -0.040, 0)
     dBrowTiltZ: -0.08, dBrowGap: -0.03, dBrowY: 0.05, dBrowCurve: 0,
     browAsymDelta: 0,
-    dMouthCy1: -0.01, dMouthCy2: -0.01, dMouthWidth: 0.04, dMouthY: 0.02,
+    dMouthYLeft: 0, dMouthYLeftPeak: -0.015, dMouthYCenter: -0.010, dMouthYRightPeak: -0.015, dMouthYRight: 0,
+    dMouthWidth: 0.04, dMouthY: 0.02,
     blushOpacity: 0.30, eyelidClose: 1, painEyeAlpha: 0, happyEyeAlpha: 1,
     eyeAsymDelta: 0,
   },

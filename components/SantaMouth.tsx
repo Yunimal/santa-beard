@@ -6,27 +6,49 @@ import * as THREE from "three";
 import { type Expression, EXPR } from "./santaExpressions";
 
 const MOUTH = {
-  color:      "#c87c62",
-  tubeRadius: 0.0147,
-  segments:   20,
-  arcWidth:   0.07,
-  arcDepth:   0.03,
-  y:          0.24,
-  z:          0.3000,
+  color:       "#c87c62",
+  tubeRadius:  0.0147,
+  segments:    64,
+  width:       0.07,
+  // 5점 기본 높이 (idle 기준)
+  yLeft:       0.000,
+  yLeftPeak:  -0.025,
+  yCenter:    -0.030,
+  yRightPeak: -0.025,
+  yRight:      0.000,
+  y:           0.24,
+  z:           0.30,
 };
 
-function buildMouthGeom(width: number, cy1: number, cy2: number): THREE.TubeGeometry {
+function buildMouthGeom(
+  width: number,
+  yL: number, yLP: number, yC: number, yRP: number, yR: number,
+): THREE.TubeGeometry {
   const half = width / 2;
-  const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-width, 0,   0),
-    new THREE.Vector3(-half,  cy1, 0),
-    new THREE.Vector3( half,  cy2, 0),
-    new THREE.Vector3( width, 0,   0),
-  ]);
+  const curve = new THREE.CatmullRomCurve3(
+    [
+      new THREE.Vector3(-width, yL,  0),
+      new THREE.Vector3(-half,  yLP, 0),
+      new THREE.Vector3(0,      yC,  0),
+      new THREE.Vector3(half,   yRP, 0),
+      new THREE.Vector3(width,  yR,  0),
+    ],
+    false,
+    "centripetal",
+  );
   return new THREE.TubeGeometry(curve, MOUTH.segments, MOUTH.tubeRadius, 8, false);
 }
 
-type Anim = { cy1: number; cy2: number; width: number; y: number };
+type AnimState = {
+  yL: number; yLP: number; yC: number; yRP: number; yR: number;
+  width: number; posY: number;
+};
+
+type MouthDelta = {
+  dMouthYLeft: number; dMouthYLeftPeak: number; dMouthYCenter: number;
+  dMouthYRightPeak: number; dMouthYRight: number;
+  dMouthWidth: number; dMouthY: number;
+};
 
 export function SantaMouth({
   expression,
@@ -35,29 +57,36 @@ export function SantaMouth({
   expression: Expression;
   faceX: number;
 }) {
-  const { mouthY, mouthArcWidth, mouthArcDepth } = useControls("입", {
-    mouthY:        { value: MOUTH.y,        min: 0.10, max: 0.50, step: 0.005 },
-    mouthArcWidth: { value: MOUTH.arcWidth, min: 0.02, max: 0.15, step: 0.005 },
-    mouthArcDepth: { value: MOUTH.arcDepth, min: 0.00, max: 0.08, step: 0.002 },
+  const {
+    mouthY, mouthWidth,
+    mouthYLeft, mouthYLeftPeak, mouthYCenter, mouthYRightPeak, mouthYRight,
+  } = useControls("입", {
+    mouthY:          { value: MOUTH.y,         min: 0.10,  max: 0.50, step: 0.005 },
+    mouthWidth:      { value: MOUTH.width,      min: 0.02,  max: 0.15, step: 0.005, label: "입 너비" },
+    mouthYLeft:      { value: MOUTH.yLeft,      min: -0.05, max: 0.05, step: 0.002, label: "왼쪽 끝 높이" },
+    mouthYLeftPeak:  { value: MOUTH.yLeftPeak,  min: -0.05, max: 0.05, step: 0.002, label: "왼쪽 봉우리" },
+    mouthYCenter:    { value: MOUTH.yCenter,    min: -0.05, max: 0.05, step: 0.002, label: "가운데" },
+    mouthYRightPeak: { value: MOUTH.yRightPeak, min: -0.05, max: 0.05, step: 0.002, label: "오른쪽 봉우리" },
+    mouthYRight:     { value: MOUTH.yRight,     min: -0.05, max: 0.05, step: 0.002, label: "오른쪽 끝 높이" },
   });
 
-  // 표정별 델타값 저장소 (leva 조정 사항 유지)
-  type MouthDelta = { dMouthCy1: number; dMouthCy2: number; dMouthWidth: number; dMouthY: number };
   const exprDeltasRef = useRef<Record<Expression, MouthDelta>>({
-    idle:  { dMouthCy1: EXPR.idle.dMouthCy1,  dMouthCy2: EXPR.idle.dMouthCy2,  dMouthWidth: EXPR.idle.dMouthWidth,  dMouthY: EXPR.idle.dMouthY  },
-    pull1: { dMouthCy1: EXPR.pull1.dMouthCy1, dMouthCy2: EXPR.pull1.dMouthCy2, dMouthWidth: EXPR.pull1.dMouthWidth, dMouthY: EXPR.pull1.dMouthY },
-    pull2: { dMouthCy1: EXPR.pull2.dMouthCy1, dMouthCy2: EXPR.pull2.dMouthCy2, dMouthWidth: EXPR.pull2.dMouthWidth, dMouthY: EXPR.pull2.dMouthY },
-    happy: { dMouthCy1: EXPR.happy.dMouthCy1, dMouthCy2: EXPR.happy.dMouthCy2, dMouthWidth: EXPR.happy.dMouthWidth, dMouthY: EXPR.happy.dMouthY },
+    idle:  { dMouthYLeft: EXPR.idle.dMouthYLeft,  dMouthYLeftPeak: EXPR.idle.dMouthYLeftPeak,  dMouthYCenter: EXPR.idle.dMouthYCenter,  dMouthYRightPeak: EXPR.idle.dMouthYRightPeak,  dMouthYRight: EXPR.idle.dMouthYRight,  dMouthWidth: EXPR.idle.dMouthWidth,  dMouthY: EXPR.idle.dMouthY  },
+    pull1: { dMouthYLeft: EXPR.pull1.dMouthYLeft, dMouthYLeftPeak: EXPR.pull1.dMouthYLeftPeak, dMouthYCenter: EXPR.pull1.dMouthYCenter, dMouthYRightPeak: EXPR.pull1.dMouthYRightPeak, dMouthYRight: EXPR.pull1.dMouthYRight, dMouthWidth: EXPR.pull1.dMouthWidth, dMouthY: EXPR.pull1.dMouthY },
+    pull2: { dMouthYLeft: EXPR.pull2.dMouthYLeft, dMouthYLeftPeak: EXPR.pull2.dMouthYLeftPeak, dMouthYCenter: EXPR.pull2.dMouthYCenter, dMouthYRightPeak: EXPR.pull2.dMouthYRightPeak, dMouthYRight: EXPR.pull2.dMouthYRight, dMouthWidth: EXPR.pull2.dMouthWidth, dMouthY: EXPR.pull2.dMouthY },
+    happy: { dMouthYLeft: EXPR.happy.dMouthYLeft, dMouthYLeftPeak: EXPR.happy.dMouthYLeftPeak, dMouthYCenter: EXPR.happy.dMouthYCenter, dMouthYRightPeak: EXPR.happy.dMouthYRightPeak, dMouthYRight: EXPR.happy.dMouthYRight, dMouthWidth: EXPR.happy.dMouthWidth, dMouthY: EXPR.happy.dMouthY },
   });
 
   const [exprMouth, setExprMouth] = useControls("현재 표정 조정", () => ({
-    dMouthCy1:   { value: EXPR.idle.dMouthCy1,   min: -0.1, max: 0.1,  step: 0.002, label: "입 왼쪽 곡선" },
-    dMouthCy2:   { value: EXPR.idle.dMouthCy2,   min: -0.1, max: 0.1,  step: 0.002, label: "입 오른쪽 곡선" },
-    dMouthWidth: { value: EXPR.idle.dMouthWidth,  min: -0.05, max: 0.1, step: 0.002, label: "입 너비" },
-    dMouthY:     { value: EXPR.idle.dMouthY,      min: -0.1, max: 0.1,  step: 0.002, label: "입 높이" },
+    dMouthYLeft:      { value: EXPR.idle.dMouthYLeft,      min: -0.1, max: 0.1,  step: 0.002, label: "입 왼쪽 끝" },
+    dMouthYLeftPeak:  { value: EXPR.idle.dMouthYLeftPeak,  min: -0.1, max: 0.1,  step: 0.002, label: "입 왼쪽 봉우리" },
+    dMouthYCenter:    { value: EXPR.idle.dMouthYCenter,    min: -0.1, max: 0.1,  step: 0.002, label: "입 가운데" },
+    dMouthYRightPeak: { value: EXPR.idle.dMouthYRightPeak, min: -0.1, max: 0.1,  step: 0.002, label: "입 오른쪽 봉우리" },
+    dMouthYRight:     { value: EXPR.idle.dMouthYRight,     min: -0.1, max: 0.1,  step: 0.002, label: "입 오른쪽 끝" },
+    dMouthWidth:      { value: EXPR.idle.dMouthWidth,      min: -0.05, max: 0.1, step: 0.002, label: "입 너비" },
+    dMouthY:          { value: EXPR.idle.dMouthY,          min: -0.1, max: 0.1,  step: 0.002, label: "입 높이" },
   }));
 
-  // 표정 전환 시: 현재 델타 저장 → 새 표정 델타 로드
   const prevExprRef    = useRef(expression);
   const latestMouthRef = useRef(exprMouth);
   latestMouthRef.current = exprMouth;
@@ -71,47 +100,59 @@ export function SantaMouth({
     }
   }, [expression, setExprMouth]);
 
-  const anim = useRef<Anim>({
-    cy1:   -MOUTH.arcDepth,
-    cy2:   -MOUTH.arcDepth,
-    width:  MOUTH.arcWidth,
-    y:      MOUTH.y,
+  const anim = useRef<AnimState>({
+    yL: MOUTH.yLeft, yLP: MOUTH.yLeftPeak, yC: MOUTH.yCenter,
+    yRP: MOUTH.yRightPeak, yR: MOUTH.yRight,
+    width: MOUTH.width, posY: MOUTH.y,
   });
-  const prevGeom = useRef({
-    width: MOUTH.arcWidth,
-    cy1:  -MOUTH.arcDepth,
-    cy2:  -MOUTH.arcDepth,
+
+  const prevShape = useRef({
+    yL: MOUTH.yLeft, yLP: MOUTH.yLeftPeak, yC: MOUTH.yCenter,
+    yRP: MOUTH.yRightPeak, yR: MOUTH.yRight, width: MOUTH.width,
   });
-  const meshRef = useRef<THREE.Mesh>(null);
+
+  const groupRef    = useRef<THREE.Group>(null);
+  const tubeRef     = useRef<THREE.Mesh>(null);
+  const leftCapRef  = useRef<THREE.Mesh>(null);
+  const rightCapRef = useRef<THREE.Mesh>(null);
 
   useFrame((_, delta) => {
-    const targetCy1   = -mouthArcDepth + exprMouth.dMouthCy1;
-    const targetCy2   = -mouthArcDepth + exprMouth.dMouthCy2;
-    const targetWidth = mouthArcWidth  + exprMouth.dMouthWidth;
-    const targetY     = mouthY         + exprMouth.dMouthY;
+    const tYL  = mouthYLeft      + exprMouth.dMouthYLeft;
+    const tYLP = mouthYLeftPeak  + exprMouth.dMouthYLeftPeak;
+    const tYC  = mouthYCenter    + exprMouth.dMouthYCenter;
+    const tYRP = mouthYRightPeak + exprMouth.dMouthYRightPeak;
+    const tYR  = mouthYRight     + exprMouth.dMouthYRight;
+    const tW   = mouthWidth      + exprMouth.dMouthWidth;
+    const tPY  = mouthY          + exprMouth.dMouthY;
 
-    const t = 1 - Math.exp(-15 * delta);
+    const k = 1 - Math.exp(-15 * delta);
     const a = anim.current;
-    a.cy1   += (targetCy1   - a.cy1)   * t;
-    a.cy2   += (targetCy2   - a.cy2)   * t;
-    a.width += (targetWidth - a.width) * t;
-    a.y     += (targetY     - a.y)     * t;
+    a.yL   += (tYL  - a.yL)    * k;
+    a.yLP  += (tYLP - a.yLP)   * k;
+    a.yC   += (tYC  - a.yC)    * k;
+    a.yRP  += (tYRP - a.yRP)   * k;
+    a.yR   += (tYR  - a.yR)    * k;
+    a.width+= (tW   - a.width) * k;
+    a.posY += (tPY  - a.posY)  * k;
 
-    if (meshRef.current) {
-      meshRef.current.position.x = faceX;
-      meshRef.current.position.y = a.y;
+    if (groupRef.current) {
+      groupRef.current.position.x = faceX;
+      groupRef.current.position.y = a.posY;
+    }
 
-      const p = prevGeom.current;
-      if (
-        Math.abs(a.width - p.width) > 5e-5 ||
-        Math.abs(a.cy1   - p.cy1)   > 5e-5 ||
-        Math.abs(a.cy2   - p.cy2)   > 5e-5
-      ) {
-        p.width = a.width;
-        p.cy1   = a.cy1;
-        p.cy2   = a.cy2;
-        const old = meshRef.current.geometry;
-        meshRef.current.geometry = buildMouthGeom(a.width, a.cy1, a.cy2);
+    if (leftCapRef.current)  leftCapRef.current.position.set(-a.width, a.yL, 0);
+    if (rightCapRef.current) rightCapRef.current.position.set(a.width,  a.yR, 0);
+
+    const p = prevShape.current;
+    if (
+      Math.abs(a.yL  - p.yL)    > 5e-5 || Math.abs(a.yLP - p.yLP) > 5e-5 ||
+      Math.abs(a.yC  - p.yC)    > 5e-5 || Math.abs(a.yRP - p.yRP) > 5e-5 ||
+      Math.abs(a.yR  - p.yR)    > 5e-5 || Math.abs(a.width - p.width) > 5e-5
+    ) {
+      p.yL = a.yL; p.yLP = a.yLP; p.yC = a.yC; p.yRP = a.yRP; p.yR = a.yR; p.width = a.width;
+      if (tubeRef.current) {
+        const old = tubeRef.current.geometry;
+        tubeRef.current.geometry = buildMouthGeom(a.width, a.yL, a.yLP, a.yC, a.yRP, a.yR);
         old.dispose();
       }
     }
@@ -126,16 +167,19 @@ export function SantaMouth({
   );
 
   const initGeom = useMemo(
-    () => buildMouthGeom(MOUTH.arcWidth, -MOUTH.arcDepth, -MOUTH.arcDepth),
+    () => buildMouthGeom(MOUTH.width, MOUTH.yLeft, MOUTH.yLeftPeak, MOUTH.yCenter, MOUTH.yRightPeak, MOUTH.yRight),
     []
   );
 
   return (
-    <mesh
-      ref={meshRef}
-      position={[faceX, MOUTH.y, MOUTH.z]}
-      geometry={initGeom}
-      material={mat}
-    />
+    <group ref={groupRef} position={[faceX, MOUTH.y, MOUTH.z]}>
+      <mesh ref={tubeRef} geometry={initGeom} material={mat} />
+      <mesh ref={leftCapRef} position={[-MOUTH.width, MOUTH.yLeft, 0]} material={mat}>
+        <sphereGeometry args={[MOUTH.tubeRadius, 8, 8]} />
+      </mesh>
+      <mesh ref={rightCapRef} position={[MOUTH.width, MOUTH.yRight, 0]} material={mat}>
+        <sphereGeometry args={[MOUTH.tubeRadius, 8, 8]} />
+      </mesh>
+    </group>
   );
 }
