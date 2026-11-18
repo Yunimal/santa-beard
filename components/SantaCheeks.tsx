@@ -9,36 +9,53 @@ import { type Expression, EXPR } from "./santaExpressions";
 export type BlushUniforms = {
   uBlushStrength: { value: number };
   uBlushColor:    { value: THREE.Color };
-  uBlushCenter:   { value: THREE.Vector2 };
+  uBlushCenterL:  { value: THREE.Vector2 };
+  uBlushCenterR:  { value: THREE.Vector2 };
   uBlushRadiusX:  { value: number };
   uBlushRadiusY:  { value: number };
   uBlushSoftness: { value: number };
 };
 
 const BLUSH = {
-  color:     "#ff7777",
-  centerX:   0.12,
-  centerY:   0.34,
-  radiusX:   0.10,
-  radiusY:   0.070,
-  softness:  0.5,
+  color:        "#ff7777",
+  centerX:      0.21,
+  centerY:      0.30,
+  radiusX:      0.10,
+  radiusY:      0.07,
+  softness:     0.55,
+  leftAdjX:    -0.01,
+  leftAdjY:     0.00,
+  rightAdjX:    0.01,
+  rightAdjY:    0.00,
 };
 
 export function SantaCheeks({
   expression,
   uniforms,
+  faceX,
 }: {
   expression: Expression;
   uniforms: BlushUniforms;
+  faceX: number;
 }) {
-  const { blushMax, blushColor, blushCenterX, blushCenterY, blushRadiusX, blushRadiusY, blushSoftness } = useControls("볼터치", {
-    blushMax:      { value: 1.0,           min: 0.0,  max: 2.0,  step: 0.05,  label: "진하기" },
-    blushColor:    { value: BLUSH.color,                                        label: "색" },
-    blushCenterX:  { value: BLUSH.centerX, min: 0.0,  max: 0.3,  step: 0.005, label: "볼 중심 X" },
-    blushCenterY:  { value: BLUSH.centerY, min: 0.1,  max: 0.6,  step: 0.005, label: "볼 중심 Y" },
-    blushRadiusX:  { value: BLUSH.radiusX, min: 0.01, max: 0.3,  step: 0.005, label: "가로 반경" },
-    blushRadiusY:  { value: BLUSH.radiusY, min: 0.01, max: 0.2,  step: 0.005, label: "세로 반경" },
-    blushSoftness: { value: BLUSH.softness, min: 0.0, max: 1.0,  step: 0.05,  label: "softness" },
+  const {
+    blushMax, blushColor,
+    blushCenterX, blushCenterY,
+    blushRadiusX, blushRadiusY, blushSoftness,
+    blushLeftAdjX, blushLeftAdjY,
+    blushRightAdjX, blushRightAdjY,
+  } = useControls("볼터치", {
+    blushMax:       { value: 1.0,            min: 0.0,   max: 2.0,  step: 0.05,  label: "진하기" },
+    blushColor:     { value: BLUSH.color,                                          label: "색" },
+    blushCenterX:   { value: BLUSH.centerX,  min: 0.0,   max: 0.3,  step: 0.005, label: "볼 중심 X (얼굴 기준)" },
+    blushCenterY:   { value: BLUSH.centerY,  min: 0.1,   max: 0.6,  step: 0.005, label: "볼 중심 Y" },
+    blushRadiusX:   { value: BLUSH.radiusX,  min: 0.01,  max: 0.3,  step: 0.005, label: "가로 반경" },
+    blushRadiusY:   { value: BLUSH.radiusY,  min: 0.01,  max: 0.2,  step: 0.005, label: "세로 반경" },
+    blushSoftness:  { value: BLUSH.softness, min: 0.0,   max: 1.0,  step: 0.05,  label: "softness" },
+    blushLeftAdjX:  { value: BLUSH.leftAdjX,  min: -0.05, max: 0.05, step: 0.001, label: "왼쪽 볼 X 미세조정" },
+    blushLeftAdjY:  { value: BLUSH.leftAdjY,  min: -0.05, max: 0.05, step: 0.001, label: "왼쪽 볼 Y 미세조정" },
+    blushRightAdjX: { value: BLUSH.rightAdjX, min: -0.05, max: 0.05, step: 0.001, label: "오른쪽 볼 X 미세조정" },
+    blushRightAdjY: { value: BLUSH.rightAdjY, min: -0.05, max: 0.05, step: 0.001, label: "오른쪽 볼 Y 미세조정" },
   });
 
   const opacity = useRef(EXPR["idle"].blushOpacity);
@@ -50,7 +67,8 @@ export function SantaCheeks({
 
     uniforms.uBlushStrength.value = opacity.current * blushMax;
     uniforms.uBlushColor.value.set(blushColor);
-    uniforms.uBlushCenter.value.set(blushCenterX, blushCenterY);
+    uniforms.uBlushCenterL.value.set(faceX - blushCenterX + blushLeftAdjX,  blushCenterY + blushLeftAdjY);
+    uniforms.uBlushCenterR.value.set(faceX + blushCenterX + blushRightAdjX, blushCenterY + blushRightAdjY);
     uniforms.uBlushRadiusX.value  = blushRadiusX;
     uniforms.uBlushRadiusY.value  = blushRadiusY;
     uniforms.uBlushSoftness.value = blushSoftness;

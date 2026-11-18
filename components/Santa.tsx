@@ -24,7 +24,8 @@ varying vec3 vLocalNormal;
 const FRAG_DECL = `
 uniform float uBlushStrength;
 uniform vec3  uBlushColor;
-uniform vec2  uBlushCenter;
+uniform vec2  uBlushCenterL;
+uniform vec2  uBlushCenterR;
 uniform float uBlushRadiusX;
 uniform float uBlushRadiusY;
 uniform float uBlushSoftness;
@@ -33,15 +34,13 @@ const FRAG_INJECT = `
 {
   if (uBlushStrength > 0.0) {
     float frontFace = smoothstep(0.0, 0.3, vLocalNormal.z);
-    vec2 posXY   = vLocalPos.xy;
-    vec2 centerL = vec2(-uBlushCenter.x, uBlushCenter.y);
-    vec2 centerR = vec2( uBlushCenter.x, uBlushCenter.y);
-    vec2 radii   = vec2(uBlushRadiusX, uBlushRadiusY);
-    float distL  = length((posXY - centerL) / radii);
-    float distR  = length((posXY - centerR) / radii);
-    float dist   = min(distL, distR);
-    float inner  = 1.0 - uBlushSoftness;
-    float mask   = (1.0 - smoothstep(inner, 1.0, dist)) * frontFace;
+    vec2 posXY = vLocalPos.xy;
+    vec2 radii  = vec2(uBlushRadiusX, uBlushRadiusY);
+    float distL = length((posXY - uBlushCenterL) / radii);
+    float distR = length((posXY - uBlushCenterR) / radii);
+    float dist  = min(distL, distR);
+    float inner = 1.0 - uBlushSoftness;
+    float mask  = (1.0 - smoothstep(inner, 1.0, dist)) * frontFace;
     diffuseColor.rgb = mix(diffuseColor.rgb, uBlushColor, mask * uBlushStrength);
   }
 }
@@ -59,7 +58,8 @@ export function Santa({ expression = "idle" }: { expression?: Expression }) {
   const blushUniforms: BlushUniforms = useMemo(() => ({
     uBlushStrength: { value: 0 },
     uBlushColor:    { value: new THREE.Color("#ff7777") },
-    uBlushCenter:   { value: new THREE.Vector2(0.12, 0.34) },
+    uBlushCenterL:  { value: new THREE.Vector2(FACE.x - 0.21 + (-0.01), 0.30) },
+    uBlushCenterR:  { value: new THREE.Vector2(FACE.x + 0.21 + 0.01,   0.30) },
     uBlushRadiusX:  { value: 0.10 },
     uBlushRadiusY:  { value: 0.065 },
     uBlushSoftness: { value: 0.5 },
@@ -111,7 +111,7 @@ export function Santa({ expression = "idle" }: { expression?: Expression }) {
         <primitive object={head} />
         <SantaBrows  expression={expression} faceX={faceX} />
         <SantaMouth  expression={expression} faceX={faceX} />
-        <SantaCheeks expression={expression} uniforms={blushUniforms} />
+        <SantaCheeks expression={expression} uniforms={blushUniforms} faceX={faceX} />
         <SantaEyes   expression={expression} faceX={faceX} />
       </group>
     </Center>
