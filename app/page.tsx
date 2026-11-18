@@ -14,7 +14,7 @@ export default function Home() {
       <Canvas camera={{ position: [0, 0, 5] }}>
         <Environment preset="studio" />
         <Suspense fallback={null}>
-          <Float speed={1.5} floatIntensity={0.6} floatingRange={[-0.1, 0.1]}>
+          <Float speed={1.5} floatIntensity={0.6} rotationIntensity={0} floatingRange={[-0.1, 0.1]}>
             <Santa expression={expression} />
           </Float>
           <ContactShadows
