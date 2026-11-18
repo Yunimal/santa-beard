@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useControls } from "leva";
 import * as THREE from "three";
@@ -41,6 +41,36 @@ export function SantaMouth({
     mouthArcDepth: { value: MOUTH.arcDepth, min: 0.00, max: 0.08, step: 0.002 },
   });
 
+  // 표정별 델타값 저장소 (leva 조정 사항 유지)
+  type MouthDelta = { dMouthCy1: number; dMouthCy2: number; dMouthWidth: number; dMouthY: number };
+  const exprDeltasRef = useRef<Record<Expression, MouthDelta>>({
+    idle:  { dMouthCy1: EXPR.idle.dMouthCy1,  dMouthCy2: EXPR.idle.dMouthCy2,  dMouthWidth: EXPR.idle.dMouthWidth,  dMouthY: EXPR.idle.dMouthY  },
+    pull1: { dMouthCy1: EXPR.pull1.dMouthCy1, dMouthCy2: EXPR.pull1.dMouthCy2, dMouthWidth: EXPR.pull1.dMouthWidth, dMouthY: EXPR.pull1.dMouthY },
+    pull2: { dMouthCy1: EXPR.pull2.dMouthCy1, dMouthCy2: EXPR.pull2.dMouthCy2, dMouthWidth: EXPR.pull2.dMouthWidth, dMouthY: EXPR.pull2.dMouthY },
+    happy: { dMouthCy1: EXPR.happy.dMouthCy1, dMouthCy2: EXPR.happy.dMouthCy2, dMouthWidth: EXPR.happy.dMouthWidth, dMouthY: EXPR.happy.dMouthY },
+  });
+
+  const [exprMouth, setExprMouth] = useControls("현재 표정 조정", () => ({
+    dMouthCy1:   { value: EXPR.idle.dMouthCy1,   min: -0.1, max: 0.1,  step: 0.002, label: "입 왼쪽 곡선" },
+    dMouthCy2:   { value: EXPR.idle.dMouthCy2,   min: -0.1, max: 0.1,  step: 0.002, label: "입 오른쪽 곡선" },
+    dMouthWidth: { value: EXPR.idle.dMouthWidth,  min: -0.05, max: 0.1, step: 0.002, label: "입 너비" },
+    dMouthY:     { value: EXPR.idle.dMouthY,      min: -0.1, max: 0.1,  step: 0.002, label: "입 높이" },
+  }));
+
+  // 표정 전환 시: 현재 델타 저장 → 새 표정 델타 로드
+  const prevExprRef    = useRef(expression);
+  const latestMouthRef = useRef(exprMouth);
+  latestMouthRef.current = exprMouth;
+
+  useEffect(() => {
+    const prev = prevExprRef.current;
+    if (prev !== expression) {
+      exprDeltasRef.current[prev] = { ...latestMouthRef.current };
+      setExprMouth(exprDeltasRef.current[expression]);
+      prevExprRef.current = expression;
+    }
+  }, [expression, setExprMouth]);
+
   const anim = useRef<Anim>({
     cy1:   -MOUTH.arcDepth,
     cy2:   -MOUTH.arcDepth,
@@ -55,11 +85,10 @@ export function SantaMouth({
   const meshRef = useRef<THREE.Mesh>(null);
 
   useFrame((_, delta) => {
-    const e = EXPR[expression];
-    const targetCy1   = expression === "idle" ? -mouthArcDepth : e.mouthCy1;
-    const targetCy2   = expression === "idle" ? -mouthArcDepth : e.mouthCy2;
-    const targetWidth = expression === "idle" ? mouthArcWidth  : e.mouthWidth;
-    const targetY     = expression === "idle" ? mouthY         : e.mouthY;
+    const targetCy1   = -mouthArcDepth + exprMouth.dMouthCy1;
+    const targetCy2   = -mouthArcDepth + exprMouth.dMouthCy2;
+    const targetWidth = mouthArcWidth  + exprMouth.dMouthWidth;
+    const targetY     = mouthY         + exprMouth.dMouthY;
 
     const t = 1 - Math.exp(-15 * delta);
     const a = anim.current;
