@@ -1,0 +1,430 @@
+"use client";
+import { useMemo, useRef, useEffect, useState, type RefObject } from "react";
+import { useFrame } from "@react-three/fiber";
+import { useControls, folder } from "leva";
+import * as THREE from "three";
+import type { StrandData } from "./beardSampling";
+import { buildStrandGeo, buildTaperedTube } from "./beardGeometry";
+import { overlayStore } from "@/stores/overlayStore";
+
+const MOUTH_Y   = 0.24;
+const MOUTH_CR  = 0.0147;
+const MOUTH_BOT = MOUTH_Y - 0.030 - MOUTH_CR;
+const MUST_Z    = 0.313;
+const MAX_INST  = 4000;
+
+type BeardStrandsProps = {
+  strandData:   StrandData[];
+  shuffleOrder: number[];
+  pulledIds:    number[];
+  beardAmount:  number;
+  showRoots:    boolean;
+  outerRef:     RefObject<THREE.InstancedMesh | null>;
+  faceX:        number;
+};
+
+export function BeardStrands({
+  strandData, shuffleOrder, pulledIds,
+  beardAmount, showRoots, outerRef, faceX,
+}: BeardStrandsProps) {
+
+  const {
+    rootR, tipR, strandCurve,
+    gravityMix, wobbleAmount,
+    innerLenR, midLenR, outerLenR,
+    innerSurfOff, midSurfOff, outerSurfOff,
+    innerGravF, midGravF, outerGravF,
+    mustY, mustSpreadX, mustMidR, mustEndR, mustCurlY,
+  } = useControls("수염 가닥", {
+    rootR:       { value: 0.010, min: 0.004, max: 0.030, step: 0.001, label: "뿌리 굵기" },
+    tipR:        { value: 0.000, min: 0.000, max: 0.010, step: 0.001, label: "끝 굵기" },
+    strandCurve: { value: 0.03,  min: 0, max: 0.20,  step: 0.005, label: "가닥 휨" },
+    gravityMix:  { value: 1.00,  min: 0, max: 1,     step: 0.05,  label: "중력 혼합" },
+    wobbleAmount:{ value: 0.00,  min: 0, max: 0.25,  step: 0.01,  label: "방향 흔들림" },
+    "3층 구조": folder({
+      innerLenR:    { value: 0.54, min: 0.1, max: 1.0,  step: 0.02, label: "안쪽 길이 비율" },
+      midLenR:      { value: 0.40, min: 0.1, max: 1.2,  step: 0.02, label: "가운데 길이 비율" },
+      outerLenR:    { value: 0.86, min: 0.5, max: 1.50, step: 0.02, label: "바깥 길이 비율" },
+      innerSurfOff: { value:  0.000, min: -0.025, max: 0.010, step: 0.001, label: "안쪽 오프셋 (음=파묻힘)" },
+      midSurfOff:   { value:  0.010, min: -0.010, max: 0.040, step: 0.001, label: "가운데 오프셋" },
+      outerSurfOff: { value:  0.020, min:  0.000, max: 0.080, step: 0.002, label: "바깥 오프셋" },
+      innerGravF:   { value: 0.70, min: 0, max: 1.5, step: 0.05, label: "안쪽 중력 배율" },
+      midGravF:     { value: 0.65, min: 0, max: 1.5, step: 0.05, label: "가운데 중력 배율" },
+      outerGravF:   { value: 0.65, min: 0, max: 1.5, step: 0.05, label: "바깥 중력 배율" },
+    }, { collapsed: true }),
+    콧수염: folder({
+      mustY:       { value: MOUTH_BOT + MOUTH_CR - 0.004, min: 0.20, max: 0.35, step: 0.002, label: "높이" },
+      mustSpreadX: { value: 0.085, min: 0.03, max: 0.18, step: 0.005, label: "좌우 길이" },
+      mustMidR:    { value: 0.028, min: 0.01, max: 0.06, step: 0.002, label: "가운데 두께" },
+      mustEndR:    { value: 0.009, min: 0.002, max: 0.025, step: 0.001, label: "끝 두께" },
+      mustCurlY:   { value: 0.022, min: 0, max: 0.08, step: 0.002, label: "끝 말림" },
+    }, { collapsed: true }),
+  });
+
+  const { tipFollowRatio, popSpeed, springK, springDamp } = useControls("수염 뽑기", {
+    "프록시 효과": folder({
+      tipFollowRatio: { value: 0.60, min: 0,  max: 1,   step: 0.05, label: "끝 따라오는 정도" },
+      popSpeed:       { value: 1.5,  min: 0.5, max: 6,   step: 0.1,  label: "튕기는 힘" },
+      springK:        { value: 150,  min: 10,  max: 500, step: 10,   label: "탄성 강도" },
+      springDamp:     { value: 10,   min: 1,   max: 40,  step: 1,    label: "탄성 감쇠" },
+    }, { collapsed: true }),
+  });
+
+  const mat = useMemo(
+    () => new THREE.MeshPhysicalMaterial({
+      color: "#f4efe6", roughness: 0.4, metalness: 0,
+      clearcoat: 0.4, clearcoatRoughness: 0.3,
+    }),
+    [],
+  );
+
+  // ── 프록시 애니메이션 refs ────────────────────────────────────────────────
+  const proxyMeshRef    = useRef<THREE.Mesh>(null);
+  const proxyPhaseRef   = useRef<"hidden" | "grabbing" | "releasing" | "popping">("hidden");
+
+  const proxyOrigPos    = useRef(new THREE.Vector3());
+  const proxyOrigDir    = useRef(new THREE.Vector3(0, 1, 0));
+  const proxyOrigSX     = useRef(1.0);
+  const proxyOrigSY     = useRef(1.0);
+  const proxyOrigSZ     = useRef(1.0);
+
+  const proxyCurDir     = useRef(new THREE.Vector3(0, 1, 0));
+  const proxyCurSY      = useRef(1.0);
+  const proxyDirVel     = useRef(new THREE.Vector3());
+  const proxySYVel      = useRef(0.0);
+  const releaseTimer    = useRef(0.0);
+
+  const popWorldPos     = useRef(new THREE.Vector3());
+  const popVel          = useRef(new THREE.Vector3());
+  const popAxis         = useRef(new THREE.Vector3(1, 0, 0));
+  const popAngle        = useRef(0.0);
+  const popBaseQuat     = useRef(new THREE.Quaternion());
+  const popTimer        = useRef(0.0);
+
+  const tmpV3  = useMemo(() => new THREE.Vector3(), []);
+  const tmpV3b = useMemo(() => new THREE.Vector3(), []);  // origTip 계산용
+  const tmpV3c = useMemo(() => new THREE.Vector3(), []);  // newTip 계산용
+  const tmpQ   = useMemo(() => new THREE.Quaternion(), []);
+  const tmpS   = useMemo(() => new THREE.Vector3(), []);
+  const UP     = useMemo(() => new THREE.Vector3(0, 1, 0), []);
+
+  // leva → ref (subscription closure에서 접근)
+  const tipFollowRef = useRef(tipFollowRatio);
+  const popSpeedRef  = useRef(popSpeed);
+  const springKRef   = useRef(springK);
+  const springDRef   = useRef(springDamp);
+  useEffect(() => { tipFollowRef.current = tipFollowRatio; }, [tipFollowRatio]);
+  useEffect(() => { popSpeedRef.current  = popSpeed; },        [popSpeed]);
+  useEffect(() => { springKRef.current   = springK; },         [springK]);
+  useEffect(() => { springDRef.current   = springDamp; },      [springDamp]);
+
+  // shuffleOrder 역매핑
+  const idToShuffleIdxRef = useRef(new Map<number, number>());
+  useEffect(() => {
+    const m = new Map<number, number>();
+    shuffleOrder.forEach((id, i) => m.set(id, i));
+    idToShuffleIdxRef.current = m;
+  }, [shuffleOrder]);
+
+  const outerMatsRef = useRef<THREE.Matrix4[]>([]);
+
+  // 잡고 있는 가닥 ID → useEffect에서 instance matrix를 숨김
+  const [grabStrandId, setGrabStrandId] = useState(-1);
+  const prevPullStateRef = useRef("idle");
+  useEffect(() => {
+    return overlayStore.subscribe(() => {
+      const st   = overlayStore.get();
+      const prev = prevPullStateRef.current;
+      prevPullStateRef.current = st.pullState;
+
+      if (prev !== "grabbing" && st.pullState === "grabbing") {
+        const si = idToShuffleIdxRef.current.get(st.pullStrandId);
+        if (si !== undefined && outerMatsRef.current[si]) {
+          outerMatsRef.current[si].decompose(proxyOrigPos.current, tmpQ, tmpS);
+          proxyOrigSX.current = tmpS.x;
+          proxyOrigSY.current = tmpS.y;
+          proxyOrigSZ.current = tmpS.z;
+          proxyOrigDir.current.set(0, 1, 0).applyQuaternion(tmpQ);
+          proxyCurDir.current.copy(proxyOrigDir.current);
+          proxyCurSY.current = tmpS.y;
+        }
+        proxyPhaseRef.current = "grabbing";
+        setGrabStrandId(st.pullStrandId);
+
+      } else if (prev === "grabbing" && st.pullState === "idle") {
+        if (st.pullEndReason === "released") {
+          proxyPhaseRef.current = "releasing";
+          proxyDirVel.current.set(0, 0, 0);
+          proxySYVel.current = 0;
+          releaseTimer.current = 0;
+        } else if (st.pullEndReason === "popped") {
+          proxyPhaseRef.current = "popping";
+          popWorldPos.current.copy(proxyOrigPos.current);
+          popVel.current
+            .set(st.pullPopDir[0], st.pullPopDir[1], st.pullPopDir[2])
+            .multiplyScalar(popSpeedRef.current);
+          tmpQ.setFromUnitVectors(UP, proxyCurDir.current);
+          popBaseQuat.current.copy(tmpQ);
+          const seed = Date.now() % 1000;
+          popAxis.current.set(
+            Math.sin(seed * 1.3) * 0.6 + 0.4,
+            Math.cos(seed * 0.7),
+            Math.sin(seed * 2.1) * 0.3,
+          ).normalize();
+          popAngle.current = 0;
+          popTimer.current = 0;
+        }
+      }
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── 3가지 가닥 지오메트리 ────────────────────────────────────────────────
+  const strandGeoInner = useMemo(
+    () => buildStrandGeo(rootR * 0.85, tipR, 4, 4, strandCurve * 0.1),
+    [rootR, tipR, strandCurve],
+  );
+  const strandGeoMid = useMemo(
+    () => buildStrandGeo(rootR, tipR, 5, 5, strandCurve * 0.5),
+    [rootR, tipR, strandCurve],
+  );
+  const strandGeoOuter = useMemo(
+    () => buildStrandGeo(rootR * 1.1, tipR, 6, 6, strandCurve),
+    [rootR, tipR, strandCurve],
+  );
+
+  // ── 3층 매트릭스 ──────────────────────────────────────────────────────────
+  const { innerMats, midMats, outerMats } = useMemo(() => {
+    const up   = new THREE.Vector3(0, 1, 0);
+    const down = new THREE.Vector3(0, -1, 0);
+    const inner: THREE.Matrix4[] = [];
+    const mid:   THREE.Matrix4[] = [];
+    const outer: THREE.Matrix4[] = [];
+
+    for (const si of shuffleOrder) {
+      const s = strandData[si];
+
+      const wobble = s.tgX.clone()
+        .multiplyScalar(s.wbX * wobbleAmount)
+        .addScaledVector(s.tgY, s.wbY * wobbleAmount);
+
+      const makeMatrix = (surfOff: number, gravF: number, lenR: number): THREE.Matrix4 => {
+        const gm  = Math.min(gravityMix * gravF, 1.0);
+        const dir = s.nrm.clone()
+          .multiplyScalar(1 - gm)
+          .addScaledVector(down, gm)
+          .add(wobble)
+          .normalize();
+        const pos = s.root.clone().addScaledVector(s.nrm, surfOff);
+        const q   = new THREE.Quaternion().setFromUnitVectors(up, dir);
+        return new THREE.Matrix4().compose(pos, q, new THREE.Vector3(1, s.len * lenR, 1));
+      };
+
+      inner.push(makeMatrix(innerSurfOff, innerGravF, innerLenR));
+      mid.push(  makeMatrix(midSurfOff,   midGravF,   midLenR));
+      outer.push(makeMatrix(outerSurfOff, outerGravF, outerLenR));
+    }
+    return { innerMats: inner, midMats: mid, outerMats: outer };
+  }, [
+    strandData, shuffleOrder,
+    gravityMix, wobbleAmount,
+    innerLenR, midLenR, outerLenR,
+    innerSurfOff, midSurfOff, outerSurfOff,
+    innerGravF, midGravF, outerGravF,
+  ]);
+
+  useEffect(() => { outerMatsRef.current = outerMats; }, [outerMats]);
+
+  // ── InstancedMesh 업데이트 ────────────────────────────────────────────────
+  const innerRef = useRef<THREE.InstancedMesh>(null);
+  const midRef   = useRef<THREE.InstancedMesh>(null);
+  const ZERO     = useMemo(() => new THREE.Matrix4().scale(new THREE.Vector3()), []);
+
+  useEffect(() => {
+    const visStrands = Math.round(shuffleOrder.length * beardAmount);
+    const pulledSet  = new Set(pulledIds);
+
+    const updateMesh = (mesh: THREE.InstancedMesh | null, mats: THREE.Matrix4[]) => {
+      if (!mesh || mats.length === 0) return;
+      if (showRoots) { mesh.count = 0; return; }
+      for (let i = 0; i < mats.length; i++) {
+        const sid  = strandData[shuffleOrder[i]]?.id ?? -1;
+        const hide = pulledSet.has(sid) || sid === grabStrandId;
+        mesh.setMatrixAt(i, hide ? ZERO : mats[i]);
+      }
+      mesh.count = Math.min(visStrands, mats.length);
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      mesh.computeBoundingBox();
+    };
+
+    updateMesh(innerRef.current, innerMats);
+    updateMesh(midRef.current,   midMats);
+    updateMesh(outerRef.current, outerMats);
+  }, [innerMats, midMats, outerMats, shuffleOrder, strandData, beardAmount, pulledIds, ZERO, showRoots, outerRef, grabStrandId]);
+
+  // ── 디버그 뿌리 ───────────────────────────────────────────────────────────
+  const debugGeo = useMemo(() => new THREE.SphereGeometry(0.008, 4, 4), []);
+  const debugMat = useMemo(() => new THREE.MeshBasicMaterial({ color: "#ff2222" }), []);
+  const debugRef = useRef<THREE.InstancedMesh>(null);
+
+  useEffect(() => {
+    const mesh = debugRef.current;
+    if (!mesh) return;
+    if (!showRoots || strandData.length === 0) { mesh.count = 0; return; }
+    const id = new THREE.Matrix4();
+    for (let i = 0; i < strandData.length; i++) {
+      id.setPosition(strandData[i].root);
+      mesh.setMatrixAt(i, id);
+    }
+    mesh.count = strandData.length;
+    mesh.instanceMatrix.needsUpdate = true;
+  }, [strandData, showRoots]);
+
+  // ── 콧수염 ───────────────────────────────────────────────────────────────
+  const mustScale = Math.min(1, Math.max(0, beardAmount / 0.2));
+
+  const mustGeoL = useMemo(() => {
+    const pts = [
+      new THREE.Vector3(0,                    0,         0),
+      new THREE.Vector3(-mustSpreadX * 0.4,  -0.003,    -0.003),
+      new THREE.Vector3(-mustSpreadX * 0.78, -0.010,    -0.012),
+      new THREE.Vector3(-mustSpreadX,         mustCurlY, -0.018),
+    ];
+    return buildTaperedTube(new THREE.CatmullRomCurve3(pts), 24, 8, mustEndR, mustMidR);
+  }, [mustSpreadX, mustMidR, mustEndR, mustCurlY]);
+
+  const mustGeoR = useMemo(() => {
+    const pts = [
+      new THREE.Vector3(0,                   0,         0),
+      new THREE.Vector3(mustSpreadX * 0.4,  -0.003,    -0.003),
+      new THREE.Vector3(mustSpreadX * 0.78, -0.010,    -0.012),
+      new THREE.Vector3(mustSpreadX,         mustCurlY, -0.018),
+    ];
+    return buildTaperedTube(new THREE.CatmullRomCurve3(pts), 24, 8, mustEndR, mustMidR);
+  }, [mustSpreadX, mustMidR, mustEndR, mustCurlY]);
+
+  // ── 프록시 애니메이션 ─────────────────────────────────────────────────────
+  useFrame((_, delta) => {
+    const mesh  = proxyMeshRef.current;
+    if (!mesh) return;
+    const phase = proxyPhaseRef.current;
+
+    if (phase === "hidden") {
+      if (mesh.visible) mesh.visible = false;
+      return;
+    }
+
+    mesh.matrixAutoUpdate = false;
+    if (!mesh.visible) mesh.visible = true;
+
+    if (phase === "grabbing") {
+      const st = overlayStore.get();
+      const fp = st.pullFingerPos;        // GLB 로컬 현재 손가락
+      const gs = st.pullGrabStartLocal;   // GLB 로컬 잡은 순간 손가락
+
+      // drag (GLB 로컬)
+      tmpV3.set(fp[0] - gs[0], fp[1] - gs[1], fp[2] - gs[2]);
+
+      // origTip = root + origDir * origLen
+      tmpV3b.copy(proxyOrigDir.current).multiplyScalar(proxyOrigSY.current).add(proxyOrigPos.current);
+
+      // newTip = origTip + drag * tipFollow
+      tmpV3c.copy(tmpV3b).addScaledVector(tmpV3, tipFollowRef.current);
+
+      // 뿌리 → newTip 방향·길이
+      const dirVec = tmpV3.copy(tmpV3c).sub(proxyOrigPos.current);
+      const newLen = dirVec.length();
+      if (newLen < 1e-4) return;
+      dirVec.normalize();
+
+      tmpQ.setFromUnitVectors(UP, dirVec);
+      mesh.matrix.compose(
+        proxyOrigPos.current, tmpQ,
+        tmpS.set(proxyOrigSX.current, newLen, proxyOrigSZ.current),
+      );
+      proxyCurDir.current.copy(dirVec);
+      proxyCurSY.current = newLen;
+
+    } else if (phase === "releasing") {
+      releaseTimer.current += delta;
+      const kF = springKRef.current * delta;
+      const dF = springDRef.current * delta;
+
+      tmpV3.copy(proxyOrigDir.current).sub(proxyCurDir.current);
+      proxyDirVel.current.addScaledVector(tmpV3, kF).multiplyScalar(1 - dF);
+      proxyCurDir.current.addScaledVector(proxyDirVel.current, delta).normalize();
+
+      const dSY = proxyOrigSY.current - proxyCurSY.current;
+      proxySYVel.current = (proxySYVel.current + dSY * kF) * (1 - dF);
+      proxyCurSY.current += proxySYVel.current * delta;
+
+      tmpQ.setFromUnitVectors(UP, proxyCurDir.current);
+      mesh.matrix.compose(
+        proxyOrigPos.current, tmpQ,
+        tmpS.set(proxyOrigSX.current, proxyCurSY.current, proxyOrigSZ.current),
+      );
+
+      const dirErr   = tmpV3.copy(proxyOrigDir.current).sub(proxyCurDir.current).length();
+      const scaleErr = Math.abs(proxyOrigSY.current - proxyCurSY.current);
+      if ((dirErr < 0.01 && scaleErr < 0.001 && releaseTimer.current > 0.4) || releaseTimer.current > 3.0) {
+        proxyPhaseRef.current = "hidden";
+        mesh.visible = false;
+        setGrabStrandId(-1);
+      }
+
+    } else if (phase === "popping") {
+      popTimer.current += delta;
+      popVel.current.y -= 1.5 * delta;  // GLB 로컬 단위 중력 (≈ scale=3 보정)
+      popWorldPos.current.addScaledVector(popVel.current, delta);
+      popAngle.current += 7.0 * delta;
+      tmpQ.setFromAxisAngle(popAxis.current, popAngle.current).multiply(popBaseQuat.current);
+
+      const lifespan    = 1.2;
+      const scaleFactor = popTimer.current > 0.4
+        ? Math.max(0, 1 - (popTimer.current - 0.4) / (lifespan - 0.4))
+        : 1;
+      mesh.matrix.compose(
+        popWorldPos.current, tmpQ,
+        tmpS.set(proxyOrigSX.current * scaleFactor, proxyOrigSY.current * scaleFactor, proxyOrigSZ.current * scaleFactor),
+      );
+
+      if (popTimer.current >= lifespan) {
+        proxyPhaseRef.current = "hidden";
+        mesh.visible = false;
+        setGrabStrandId(-1);
+      }
+    }
+  });
+
+  // ── FPS 추적 ─────────────────────────────────────────────────────────────
+  const fpsRef = useRef({ frames: 0, last: 0 });
+  useFrame(({ clock }) => {
+    fpsRef.current.frames++;
+    const now = clock.elapsedTime;
+    if (now - fpsRef.current.last >= 1.0) {
+      overlayStore.update({
+        fps: Math.round(fpsRef.current.frames / (now - fpsRef.current.last)),
+      });
+      fpsRef.current.frames = 0;
+      fpsRef.current.last   = now;
+    }
+  });
+
+  return (
+    <group>
+      <instancedMesh ref={innerRef} args={[strandGeoInner, mat, MAX_INST]} raycast={() => null} />
+      <instancedMesh ref={midRef}   args={[strandGeoMid,   mat, MAX_INST]} raycast={() => null} />
+      <instancedMesh ref={outerRef} args={[strandGeoOuter, mat, MAX_INST]} raycast={() => null} />
+      <instancedMesh ref={debugRef} args={[debugGeo, debugMat, Math.max(1, MAX_INST)]} />
+      <mesh ref={proxyMeshRef} geometry={strandGeoOuter} material={mat} visible={false} matrixAutoUpdate={false} />
+
+      {mustScale > 0 && (
+        <group position={[faceX, mustY, MUST_Z]} scale={mustScale}>
+          <mesh geometry={mustGeoL} material={mat} />
+          <mesh geometry={mustGeoR} material={mat} />
+        </group>
+      )}
+    </group>
+  );
+}

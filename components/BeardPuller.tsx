@@ -1,9 +1,9 @@
 "use client";
-import { useRef, useCallback, useEffect } from "react";
+import React, { useRef, useCallback, useEffect } from "react";
 import { useThree } from "@react-three/fiber";
 import { useControls } from "leva";
 import * as THREE from "three";
-import type { StrandData } from "./SantaBeard";
+import type { StrandData } from "./beardSampling";
 import { overlayStore } from "@/stores/overlayStore";
 import { grabDebugStore } from "@/stores/grabDebugStore";
 
@@ -13,6 +13,7 @@ type GrabSession = {
   pointerId: number;
   strandId: number;
   grabPoint: THREE.Vector3;
+  grabStartLocal: THREE.Vector3;  // 잡는 순간 손가락 위치 (GLB 로컬)
   plane: THREE.Plane;
 };
 
@@ -20,15 +21,17 @@ export function useBeardPuller({
   strandData,
   shuffleOrder,
   onPulled,
+  meshRef,
 }: {
   strandData: StrandData[];
   shuffleOrder: number[];
   onPulled: (id: number) => void;
+  meshRef: React.RefObject<THREE.InstancedMesh | null>;
 }) {
   const { camera, controls, gl } = useThree();
 
   const { popDistance, grabRadius, grabSamples, showGrabDebug } = useControls("수염 뽑기", {
-    popDistance:   { value: 0.3, min: 0.05, max: 1.0, step: 0.01, label: "뽑히는 거리" },
+    popDistance:   { value: 0.35, min: 0.05, max: 1.5, step: 0.01, label: "뽑히는 거리 (로컬)" },
     grabRadius:    { value: 40,  min: 10,   max: 120,  step: 5,    label: "잡기 반경 (px)" },
     grabSamples:   { value: 4,   min: 2,    max: 8,    step: 1,    label: "가닥당 판정 지점 수" },
     showGrabDebug: { value: false, label: "잡기 반경 보기" },
@@ -50,11 +53,15 @@ export function useBeardPuller({
   const strandDataRef   = useRef(strandData);
   const shuffleOrderRef = useRef(shuffleOrder);
   const controlsRef     = useRef<any>(controls);
+  const meshRefRef      = useRef(meshRef);
+  const invMat          = useRef(new THREE.Matrix4());
   useEffect(() => { popDistRef.current      = popDistance;  }, [popDistance]);
   useEffect(() => { onPulledRef.current     = onPulled;     }, [onPulled]);
   useEffect(() => { strandDataRef.current   = strandData;   }, [strandData]);
   useEffect(() => { shuffleOrderRef.current = shuffleOrder; }, [shuffleOrder]);
   useEffect(() => { controlsRef.current     = controls;     }, [controls]);
+  useEffect(() => { meshRefRef.current      = meshRef;      }, [meshRef]);
+  useEffect(() => { overlayStore.update({ pullPopDist: popDistance }); }, [popDistance]);
 
   const setOrbit = useCallback((enabled: boolean) => {
     if (controlsRef.current) controlsRef.current.enabled = enabled;
@@ -79,22 +86,37 @@ export function useBeardPuller({
       raycasterRef.current.setFromCamera(ndcRef.current, camera);
       if (!raycasterRef.current.ray.intersectPlane(grabRef.current.plane, hitRef.current)) return;
 
-      const tension = Math.min(
-        1,
-        hitRef.current.distanceTo(grabRef.current.grabPoint) / popDistRef.current,
-      );
+      // 월드 → GLB 로컬 변환 (Santa <group scale={3}> 보정)
+      const mesh = meshRefRef.current?.current;
+      if (mesh) invMat.current.copy(mesh.matrixWorld).invert();
+      const hitLocal  = hitRef.current.clone().applyMatrix4(invMat.current);
+      const dragLocal = hitLocal.clone().sub(grabRef.current.grabStartLocal);
+      const dragDist  = dragLocal.length();
+
+      const tension = Math.min(1, dragDist / popDistRef.current);
 
       if (tension >= 1) {
         const { strandId } = grabRef.current;
+        const pd = dragLocal.clone().normalize();  // GLB 로컬 뽑히는 방향
         grabRef.current = null;
         setOrbit(true);
         transition("grabbing", "popped", strandId);
         onPulledRef.current(strandId);
         transition("popped", "idle");
-        overlayStore.update({ pullState: "idle", pullStrandId: -1, pullTension: 0 });
+        overlayStore.update({
+          pullState: "idle", pullStrandId: strandId, pullTension: 0,
+          pullEndReason: "popped",
+          pullPopDir:    [pd.x, pd.y, pd.z],
+          pullFingerPos: [hitLocal.x, hitLocal.y, hitLocal.z],
+          pullDragDist:  dragDist,
+        });
       } else {
         const sid = grabRef.current.strandId;
-        overlayStore.update({ pullState: "grabbing", pullStrandId: sid, pullTension: tension });
+        overlayStore.update({
+          pullState: "grabbing", pullStrandId: sid, pullTension: tension,
+          pullFingerPos: [hitLocal.x, hitLocal.y, hitLocal.z],
+          pullDragDist:  dragDist,
+        });
       }
     };
 
@@ -105,7 +127,7 @@ export function useBeardPuller({
       setOrbit(true);
       transition("grabbing", "released", strandId);
       transition("released", "idle");
-      overlayStore.update({ pullState: "idle", pullStrandId: -1, pullTension: 0 });
+      overlayStore.update({ pullState: "idle", pullStrandId: strandId, pullTension: 0, pullEndReason: "released", pullDragDist: 0 });
     };
 
     canvas.addEventListener("pointermove",        onMove);
@@ -124,15 +146,40 @@ export function useBeardPuller({
     strandId: number,
     grabPoint: THREE.Vector3,
     pointerId: number,
+    clientX: number,
+    clientY: number,
   ) => {
     if (stateRef.current !== "idle") return;
     gl.domElement.setPointerCapture(pointerId);
+
     const camDir = new THREE.Vector3();
     camera.getWorldDirection(camDir);
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, grabPoint);
-    grabRef.current = { pointerId, strandId, grabPoint, plane };
+
+    // 잡는 순간 손가락 위치를 카메라 평면에서 구함 → GLB 로컬로 변환
+    const rect = gl.domElement.getBoundingClientRect();
+    ndcRef.current.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    raycasterRef.current.setFromCamera(ndcRef.current, camera);
+    const grabStartWorld = new THREE.Vector3();
+    if (!raycasterRef.current.ray.intersectPlane(plane, grabStartWorld)) {
+      grabStartWorld.copy(grabPoint);  // 평면 평행 등 예외 시 뿌리로 대체
+    }
+    const mesh = meshRefRef.current?.current;
+    if (mesh) invMat.current.copy(mesh.matrixWorld).invert();
+    const grabStartLocal = grabStartWorld.clone().applyMatrix4(invMat.current);
+
+    grabRef.current = { pointerId, strandId, grabPoint, grabStartLocal, plane };
     transition("idle", "grabbing", strandId);
-    overlayStore.update({ pullState: "grabbing", pullStrandId: strandId, pullTension: 0 });
+    overlayStore.update({
+      pullState: "grabbing", pullStrandId: strandId, pullTension: 0,
+      pullFingerPos: [grabStartLocal.x, grabStartLocal.y, grabStartLocal.z],
+      pullGrabStartLocal: [grabStartLocal.x, grabStartLocal.y, grabStartLocal.z],
+      pullDragDist: 0,
+      pullEndReason: "none",
+    });
     setOrbit(false);
   }, [gl, camera, transition, setOrbit]);
 

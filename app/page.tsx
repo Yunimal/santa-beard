@@ -15,10 +15,10 @@ function PullerHUDDisplay() {
     const el = ref.current;
     if (!el) return;
     const update = () => {
-      const { pullState, pullStrandId, pullTension } = overlayStore.get();
+      const { pullState, pullStrandId, pullTension, pullDragDist, pullPopDist } = overlayStore.get();
       if (pullState === "idle") { el.style.display = "none"; return; }
       el.style.display = "block";
-      el.textContent = `#${pullStrandId} | ${pullState} | 장력 ${Math.round(pullTension * 100)}%`;
+      el.textContent = `#${pullStrandId} | 드래그 ${pullDragDist.toFixed(3)} / 거리 ${pullPopDist.toFixed(3)} / 장력 ${Math.round(pullTension * 100)}%`;
     };
     update();
     return overlayStore.subscribe(update);

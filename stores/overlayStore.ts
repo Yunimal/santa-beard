@@ -4,6 +4,12 @@ type OverlayState = {
   pullState: PullState;
   pullStrandId: number;
   pullTension: number;
+  pullEndReason: "none" | "released" | "popped";
+  pullFingerPos: [number, number, number];  // GLB 로컬 현재 손가락 위치
+  pullGrabStartLocal: [number, number, number]; // GLB 로컬 잡은 순간 손가락 위치
+  pullPopDir:    [number, number, number];  // GLB 로컬 뽑히는 방향
+  pullDragDist:  number;  // 드래그 거리 (GLB 로컬 단위)
+  pullPopDist:   number;  // 뽑히는 거리 임계값 (GLB 로컬 단위)
   fps: number;
   strandCount: number;
   showStats: boolean;
@@ -13,6 +19,12 @@ let _state: OverlayState = {
   pullState: "idle",
   pullStrandId: -1,
   pullTension: 0,
+  pullEndReason: "none",
+  pullFingerPos: [0, 0, 0],
+  pullGrabStartLocal: [0, 0, 0],
+  pullPopDir:    [0, 1, 0],
+  pullDragDist:  0,
+  pullPopDist:   0.35,
   fps: 0,
   strandCount: 0,
   showStats: true,
