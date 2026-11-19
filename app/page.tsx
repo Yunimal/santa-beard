@@ -16,10 +16,15 @@ function PullerHUDDisplay() {
     const el = ref.current;
     if (!el) return;
     const update = () => {
-      const { pullState, pullStrandId, pullTension, pullDragDist, pullPopDist } = overlayStore.get();
-      if (pullState === "idle") { el.style.display = "none"; return; }
+      const { pullState, pullStrandId, pullTension, pullDragDist, pullPopDist, lastPointerEvent } = overlayStore.get();
+      const eventLabel = lastPointerEvent ? ` | 마지막 이벤트: ${lastPointerEvent}` : "";
+      if (pullState === "idle") {
+        el.style.display = lastPointerEvent ? "block" : "none";
+        el.textContent = lastPointerEvent ? `idle${eventLabel}` : "";
+        return;
+      }
       el.style.display = "block";
-      el.textContent = `#${pullStrandId} | 드래그 ${pullDragDist.toFixed(3)} / 거리 ${pullPopDist.toFixed(3)} / 장력 ${Math.round(pullTension * 100)}%`;
+      el.textContent = `#${pullStrandId} | 드래그 ${pullDragDist.toFixed(3)} / 거리 ${pullPopDist.toFixed(3)} / 장력 ${Math.round(pullTension * 100)}%${eventLabel}`;
     };
     update();
     return overlayStore.subscribe(update);
@@ -131,7 +136,7 @@ export default function Home() {
   });
 
   return (
-    <div style={{ width: "100vw", height: "100vh", background: "#fffbea" }}>
+    <div style={{ width: "100vw", height: "100vh", background: "#fffbea", touchAction: "none", overflow: "hidden" }}>
       <DevPanel expression={expression} onSelect={setExpression} />
       <GrabDebugOverlay />
       <PullerHUDDisplay />

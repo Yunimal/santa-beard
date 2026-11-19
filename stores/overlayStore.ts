@@ -13,6 +13,7 @@ type OverlayState = {
   fps: number;
   strandCount: number;
   showStats: boolean;
+  lastPointerEvent: string;
 };
 
 let _state: OverlayState = {
@@ -28,6 +29,7 @@ let _state: OverlayState = {
   fps: 0,
   strandCount: 0,
   showStats: true,
+  lastPointerEvent: "",
 };
 
 const _subs = new Set<() => void>();

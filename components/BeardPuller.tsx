@@ -116,11 +116,16 @@ export function useBeardPuller({
           pullState: "grabbing", pullStrandId: sid, pullTension: tension,
           pullFingerPos: [hitLocal.x, hitLocal.y, hitLocal.z],
           pullDragDist:  dragDist,
+          lastPointerEvent: "pointermove",
         });
       }
     };
 
-    const onRelease = () => {
+    const onRelease = (e: PointerEvent) => {
+      overlayStore.update({ lastPointerEvent: e.type });
+      if (e.type === "pointercancel") {
+        console.warn("pointercancel 수신 — 브라우저가 터치를 가로챔. touch-action: none 미적용 가능성");
+      }
       if (stateRef.current !== "grabbing" || !grabRef.current) return;
       const { strandId } = grabRef.current;
       grabRef.current = null;

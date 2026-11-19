@@ -113,6 +113,7 @@ export function useBeardPicking({
         mesh.getMatrixAt(bestJ, instanceMat);
         const grabPoint = new THREE.Vector3().applyMatrix4(instanceMat).applyMatrix4(mesh.matrixWorld);
 
+        e.preventDefault();           // 브라우저 스크롤/확대 제스처 차단
         e.stopImmediatePropagation();
         startGrabRef.current(strand.id, grabPoint, e.pointerId, e.clientX, e.clientY);
       }
