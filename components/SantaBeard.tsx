@@ -492,8 +492,9 @@ export function SantaBeard({
       ]);
 
       const visCount    = Math.round(order.length * beardAmt);
+      const nSamples    = Math.max(2, grabDebugStore.get().grabSamples);
       const instanceMat = new THREE.Matrix4();
-      const worldMid    = new THREE.Vector3();
+      const worldPt     = new THREE.Vector3();
       const tmpNdc      = new THREE.Vector3();
       const camDir      = new THREE.Vector3();
       camera.getWorldDirection(camDir);
@@ -506,20 +507,28 @@ export function SantaBeard({
         if (!strand || pulledSet.has(strand.id)) continue;
 
         mesh.getMatrixAt(j, instanceMat);
-        worldMid.set(0, 0.5, 0).applyMatrix4(instanceMat).applyMatrix4(mesh.matrixWorld);
 
-        // 카메라 뒤쪽 가닥 제외
-        if (worldMid.clone().sub(camera.position).dot(camDir) < 0) continue;
+        // 뿌리(root)가 카메라 뒤면 가닥 전체 제외
+        worldPt.set(0, 0, 0).applyMatrix4(instanceMat).applyMatrix4(mesh.matrixWorld);
+        if (worldPt.clone().sub(camera.position).dot(camDir) < 0) continue;
 
-        tmpNdc.copy(worldMid).project(camera);
-        if (tmpNdc.z > 1) continue;
+        // 가닥을 nSamples 지점으로 샘플링, 가장 가까운 거리를 이 가닥의 대표 거리로 사용
+        let strandDist = Infinity;
+        for (let s = 0; s < nSamples; s++) {
+          const t = s / (nSamples - 1); // 0(뿌리) → 1(끝)
+          worldPt.set(0, t, 0).applyMatrix4(instanceMat).applyMatrix4(mesh.matrixWorld);
 
-        const sx   = (tmpNdc.x * 0.5 + 0.5) * rect.width;
-        const sy   = (1 - (tmpNdc.y * 0.5 + 0.5)) * rect.height;
-        const dist = Math.hypot(sx - px, sy - py);
+          tmpNdc.copy(worldPt).project(camera);
+          if (tmpNdc.z > 1) continue;
 
-        if (dist < bestDist) {
-          bestDist = dist;
+          const sx   = (tmpNdc.x * 0.5 + 0.5) * rect.width;
+          const sy   = (1 - (tmpNdc.y * 0.5 + 0.5)) * rect.height;
+          const dist = Math.hypot(sx - px, sy - py);
+          if (dist < strandDist) strandDist = dist;
+        }
+
+        if (strandDist < bestDist) {
+          bestDist = strandDist;
           bestJ    = j;
         }
       }
@@ -621,9 +630,10 @@ export function SantaBeard({
     const beardAmt = beardAmountRef.current;
     const visCount = Math.round(order.length * beardAmt);
 
-    const pSet       = new Set([...externalPulledRef.current, ...internalPulledRef.current]);
+    const nSamples    = Math.max(2, grabDebugStore.get().grabSamples);
+    const pSet        = new Set([...externalPulledRef.current, ...internalPulledRef.current]);
     const instanceMat = new THREE.Matrix4();
-    const worldMid    = new THREE.Vector3();
+    const worldPt     = new THREE.Vector3();
     const tmpNdc      = new THREE.Vector3();
     const newDots: { x: number; y: number }[] = [];
 
@@ -632,14 +642,18 @@ export function SantaBeard({
       if (sid == null || pSet.has(sid)) continue;
 
       mesh.getMatrixAt(j, instanceMat);
-      worldMid.set(0, 0.5, 0).applyMatrix4(instanceMat).applyMatrix4(mesh.matrixWorld);
-      tmpNdc.copy(worldMid).project(camera);
-      if (tmpNdc.z > 1) continue;
 
-      newDots.push({
-        x: rect.left + (tmpNdc.x * 0.5 + 0.5) * rect.width,
-        y: rect.top  + (1 - (tmpNdc.y * 0.5 + 0.5)) * rect.height,
-      });
+      for (let s = 0; s < nSamples; s++) {
+        const t = s / (nSamples - 1); // 0(뿌리) → 1(끝)
+        worldPt.set(0, t, 0).applyMatrix4(instanceMat).applyMatrix4(mesh.matrixWorld);
+        tmpNdc.copy(worldPt).project(camera);
+        if (tmpNdc.z > 1) continue;
+
+        newDots.push({
+          x: rect.left + (tmpNdc.x * 0.5 + 0.5) * rect.width,
+          y: rect.top  + (1 - (tmpNdc.y * 0.5 + 0.5)) * rect.height,
+        });
+      }
     }
     grabDebugStore.update({ dots: newDots });
   });

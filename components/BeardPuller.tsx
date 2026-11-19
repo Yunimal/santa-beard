@@ -27,16 +27,17 @@ export function useBeardPuller({
 }) {
   const { camera, controls, gl } = useThree();
 
-  const { popDistance, grabRadius, showGrabDebug } = useControls("수염 뽑기", {
+  const { popDistance, grabRadius, grabSamples, showGrabDebug } = useControls("수염 뽑기", {
     popDistance:   { value: 0.3, min: 0.05, max: 1.0, step: 0.01, label: "뽑히는 거리" },
     grabRadius:    { value: 40,  min: 10,   max: 120,  step: 5,    label: "잡기 반경 (px)" },
+    grabSamples:   { value: 4,   min: 2,    max: 8,    step: 1,    label: "가닥당 판정 지점 수" },
     showGrabDebug: { value: false, label: "잡기 반경 보기" },
   });
 
   // leva 값 → grabDebugStore 동기화
   useEffect(() => {
-    grabDebugStore.update({ show: showGrabDebug, grabRadius });
-  }, [showGrabDebug, grabRadius]);
+    grabDebugStore.update({ show: showGrabDebug, grabRadius, grabSamples });
+  }, [showGrabDebug, grabRadius, grabSamples]);
 
   const stateRef      = useRef<PullState>("idle");
   const grabRef       = useRef<GrabSession | null>(null);
