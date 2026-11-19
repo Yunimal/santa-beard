@@ -1,17 +1,19 @@
 "use client";
 import { useMemo, useRef, useEffect, useState } from "react";
-import { useGLTF, Html } from "@react-three/drei";
-import { useFrame } from "@react-three/fiber";
+import { useGLTF } from "@react-three/drei";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useControls, folder } from "leva";
 import * as THREE from "three";
 import { MeshSurfaceSampler } from "three/examples/jsm/math/MeshSurfaceSampler.js";
 import { type RegionData } from "./BeardPainter";
+import { useBeardPuller } from "./BeardPuller";
+import { grabDebugStore } from "@/stores/grabDebugStore";
+import { overlayStore } from "@/stores/overlayStore";
 
 const MOUTH_Y   = 0.24;
 const MOUTH_CR  = 0.0147;
 const MOUTH_BOT = MOUTH_Y - 0.030 - MOUTH_CR;
 const MUST_Z    = 0.313;
-// per-layer max: jaw 2500 + sideburn 1000 = 3500 strands max
 const MAX_INST  = 4000;
 
 // ── PRNG ──────────────────────────────────────────────────────────────────
@@ -142,46 +144,11 @@ export type StrandData = {
   root: THREE.Vector3;
   nrm:  THREE.Vector3;
   len:  number;
-  wbX:  number; // 고정 흔들림 계수 [-1,1]
+  wbX:  number;
   wbY:  number;
-  tgX:  THREE.Vector3; // 법선 접선 X
-  tgY:  THREE.Vector3; // 법선 접선 Y
+  tgX:  THREE.Vector3;
+  tgY:  THREE.Vector3;
 };
-
-// ── FPS + 가닥 수 표시 (Canvas 내부 컴포넌트) ─────────────────────────────
-function PerfDisplay({ strandCount }: { strandCount: number }) {
-  const divRef = useRef<HTMLDivElement>(null);
-  const f = useRef({ frames: 0, last: 0 });
-
-  useFrame((state) => {
-    f.current.frames++;
-    const now = state.clock.elapsedTime;
-    if (now - f.current.last >= 1.0) {
-      const fps = Math.round(f.current.frames / (now - f.current.last));
-      f.current.frames = 0;
-      f.current.last = now;
-      if (divRef.current)
-        divRef.current.textContent =
-          `${fps} fps  |  가닥 ${strandCount} × 3층 = ${strandCount * 3}`;
-    }
-  });
-
-  return (
-    <Html fullscreen zIndexRange={[100, 0]}>
-      <div
-        ref={divRef}
-        style={{
-          position: "fixed", top: 56, left: 16,
-          fontFamily: "monospace", fontSize: 11,
-          color: "#333", background: "rgba(255,255,255,0.78)",
-          padding: "3px 8px", borderRadius: 4, pointerEvents: "none",
-        }}
-      >
-        -- fps  |  가닥 {strandCount} × 3층 = {strandCount * 3}
-      </div>
-    </Html>
-  );
-}
 
 // ── 메인 컴포넌트 ─────────────────────────────────────────────────────────
 export function SantaBeard({
@@ -194,6 +161,7 @@ export function SantaBeard({
   paintMode?: boolean;
 }) {
   const { scene } = useGLTF("/models/santa-head.glb");
+  const { camera, gl } = useThree();
 
   const [regionData, setRegionData] = useState<{
     jaw: Set<number>;
@@ -267,7 +235,7 @@ export function SantaBeard({
     [],
   );
 
-  // ── 3가지 가닥 지오메트리 (층마다 다른 면 수, 휨) ─────────────────────
+  // ── 3가지 가닥 지오메트리 ────────────────────────────────────────────────
   const strandGeoInner = useMemo(
     () => buildStrandGeo(rootR * 0.85, tipR, 4, 4, strandCurve * 0.1),
     [rootR, tipR, strandCurve],
@@ -319,13 +287,12 @@ export function SantaBeard({
         (sampler as any).sample(tPos, tNrm);
         const gPos = tPos.clone().applyMatrix4(meshMat);
         const nrm  = tNrm.clone().applyMatrix3(normMat).normalize();
-        if (nrm.z < -0.1) continue; // 뒤통수 제외
+        if (nrm.z < -0.1) continue;
         cands.push({ gPos, nrm, zone });
       }
       subGeo.dispose();
     };
 
-    // Poisson disk 없이 대량 샘플링 → strandData에서 개수 제한
     sampleZone(jawFaces,      "jaw",      12000);
     sampleZone(sideburnFaces, "sideburn",  5000);
 
@@ -333,9 +300,8 @@ export function SantaBeard({
     return cands;
   }, [scene, regionData]);
 
-  // ── 2. 가닥 데이터 (wobble 포함) ────────────────────────────────────
+  // ── 2. 가닥 데이터 ───────────────────────────────────────────────────
   const { strandData, shuffleOrder } = useMemo(() => {
-    const down    = new THREE.Vector3(0, -1, 0);
     const worldUp = new THREE.Vector3(0,  1, 0);
     let jawN = 0, sideN = 0;
     const strands: StrandData[] = [];
@@ -361,7 +327,6 @@ export function SantaBeard({
 
     for (const { gPos, nrm, zone } of sampledPoints) {
       if (symMode) {
-        // 대칭 모드: faceX 왼쪽 절반(x ≤ faceX)에서만 샘플링, 오른쪽은 미러
         if (gPos.x > faceX) continue;
         const halfJaw  = Math.ceil(jawCount / 2);
         if (zone === "jaw"      && jawN  >= halfJaw)       continue;
@@ -373,7 +338,6 @@ export function SantaBeard({
 
       let len: number;
       if (zone === "jaw") {
-        // faceX 기준 옆으로 갈수록 짧아짐 (x=0이 아닌 faceX가 중심)
         const lateralT = Math.min(1, Math.abs(gPos.x - faceX) / 0.22);
         len = maxLen - (maxLen - minLen) * lateralT;
         jawN++;
@@ -385,10 +349,8 @@ export function SantaBeard({
       addStrand(gPos, nrm, len, zone);
 
       if (symMode) {
-        // 오른쪽 미러 가닥: faceX 기준으로 x 반전
         const mirRoot = new THREE.Vector3(2 * faceX - gPos.x, gPos.y, gPos.z);
         const mirNrm  = new THREE.Vector3(-nrm.x, nrm.y, nrm.z);
-        // 마지막 추가된 가닥의 wbX를 반전해서 대칭 흔들림 적용
         const lastWbX = strands[strands.length - 1].wbX;
         const lastWbY = strands[strands.length - 1].wbY;
         let mirTgX = new THREE.Vector3().crossVectors(mirNrm, worldUp);
@@ -399,17 +361,23 @@ export function SantaBeard({
           id: strands.length, zone,
           root: mirRoot, nrm: mirNrm,
           len,
-          wbX: -lastWbX, // x 방향 흔들림 반전 → 거울 대칭
+          wbX: -lastWbX,
           wbY:  lastWbY,
           tgX: mirTgX, tgY: mirTgY,
         } as StrandData);
       }
     }
 
-    // beardAmount 페이드용 셔플
     const order = seededShuffle(strands.map((_, i) => i), 1234);
     return { strandData: strands, shuffleOrder: order };
   }, [sampledPoints, jawCount, sideburnCount, maxLen, minLen, sideburnLen, faceX, symMode]);
+
+  const [internalPulledIds, setInternalPulledIds] = useState<number[]>([]);
+  const { startGrab, isIdle } = useBeardPuller({
+    strandData,
+    shuffleOrder,
+    onPulled: (id) => setInternalPulledIds((prev) => [...prev, id]),
+  });
 
   // ── 3. 3층 매트릭스 ───────────────────────────────────────────────────
   const { innerMats, midMats, outerMats } = useMemo(() => {
@@ -422,7 +390,6 @@ export function SantaBeard({
     for (const si of shuffleOrder) {
       const s = strandData[si];
 
-      // 고정 흔들림 벡터
       const wobble = s.tgX.clone()
         .multiplyScalar(s.wbX * wobbleAmount)
         .addScaledVector(s.tgY, s.wbY * wobbleAmount);
@@ -460,7 +427,7 @@ export function SantaBeard({
 
   useEffect(() => {
     const visStrands = Math.round(shuffleOrder.length * beardAmount);
-    const pulledSet  = new Set(pulledIds);
+    const pulledSet  = new Set([...pulledIds, ...internalPulledIds]);
 
     const updateMesh = (mesh: THREE.InstancedMesh | null, mats: THREE.Matrix4[]) => {
       if (!mesh || mats.length === 0) return;
@@ -471,14 +438,115 @@ export function SantaBeard({
       }
       mesh.count = Math.min(visStrands, mats.length);
       mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      mesh.computeBoundingBox();
     };
 
     updateMesh(innerRef.current, innerMats);
     updateMesh(midRef.current,   midMats);
     updateMesh(outerRef.current, outerMats);
-  }, [innerMats, midMats, outerMats, shuffleOrder, strandData, beardAmount, pulledIds, ZERO, showRoots]);
+  }, [innerMats, midMats, outerMats, shuffleOrder, strandData, beardAmount, pulledIds, internalPulledIds, ZERO, showRoots]);
 
-  // ── 5. 콧수염 ─────────────────────────────────────────────────────────
+  // ── 5. 화면 좌표 기반 pointerdown 판정 ───────────────────────────────
+  // Refs for stable closure in the DOM handler
+  const beardAmountRef     = useRef(beardAmount);
+  const internalPulledRef  = useRef(internalPulledIds);
+  const externalPulledRef  = useRef(pulledIds);
+  const strandDataRef      = useRef(strandData);
+  const shuffleOrderRef    = useRef(shuffleOrder);
+  const startGrabRef       = useRef(startGrab);
+  const isIdleRef          = useRef(isIdle);
+  useEffect(() => { beardAmountRef.current    = beardAmount;      }, [beardAmount]);
+  useEffect(() => { internalPulledRef.current = internalPulledIds;}, [internalPulledIds]);
+  useEffect(() => { externalPulledRef.current = pulledIds;        }, [pulledIds]);
+  useEffect(() => { strandDataRef.current     = strandData;       }, [strandData]);
+  useEffect(() => { shuffleOrderRef.current   = shuffleOrder;     }, [shuffleOrder]);
+  useEffect(() => { startGrabRef.current      = startGrab;        }, [startGrab]);
+  useEffect(() => { isIdleRef.current         = isIdle;           }, [isIdle]);
+
+  // overlayStore: strandCount·showStats 동기화
+  useEffect(() => { overlayStore.update({ strandCount: strandData.length }); }, [strandData]);
+  useEffect(() => { overlayStore.update({ showStats }); }, [showStats]);
+
+  useEffect(() => {
+    const canvas = gl.domElement;
+    console.log("잡기 리스너 등록됨");
+
+    const handleDown = (e: PointerEvent) => {
+      if (!isIdleRef.current()) return;
+
+      const mesh = outerRef.current;
+      if (!mesh) return;
+
+      const rect   = canvas.getBoundingClientRect();
+      const px     = e.clientX - rect.left;
+      const py     = e.clientY - rect.top;
+      const radius = grabDebugStore.get().grabRadius;
+
+      const strands  = strandDataRef.current;
+      const order    = shuffleOrderRef.current;
+      const beardAmt = beardAmountRef.current;
+      const pulledSet = new Set([
+        ...externalPulledRef.current,
+        ...internalPulledRef.current,
+      ]);
+
+      const visCount    = Math.round(order.length * beardAmt);
+      const instanceMat = new THREE.Matrix4();
+      const worldMid    = new THREE.Vector3();
+      const tmpNdc      = new THREE.Vector3();
+      const camDir      = new THREE.Vector3();
+      camera.getWorldDirection(camDir);
+
+      let bestJ    = -1;
+      let bestDist = Infinity;
+
+      for (let j = 0; j < visCount; j++) {
+        const strand = strands[order[j]];
+        if (!strand || pulledSet.has(strand.id)) continue;
+
+        mesh.getMatrixAt(j, instanceMat);
+        worldMid.set(0, 0.5, 0).applyMatrix4(instanceMat).applyMatrix4(mesh.matrixWorld);
+
+        // 카메라 뒤쪽 가닥 제외
+        if (worldMid.clone().sub(camera.position).dot(camDir) < 0) continue;
+
+        tmpNdc.copy(worldMid).project(camera);
+        if (tmpNdc.z > 1) continue;
+
+        const sx   = (tmpNdc.x * 0.5 + 0.5) * rect.width;
+        const sy   = (1 - (tmpNdc.y * 0.5 + 0.5)) * rect.height;
+        const dist = Math.hypot(sx - px, sy - py);
+
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestJ    = j;
+        }
+      }
+
+      console.log(
+        `pointerdown 감지, 후보 ${visCount}개, 가장 가까운 거리 ${bestDist === Infinity ? "∞" : bestDist.toFixed(1)}px`,
+      );
+
+      if (bestJ >= 0 && bestDist <= radius) {
+        const strand = strands[order[bestJ]];
+        console.log(`잡음: #${strand.id} (거리 ${bestDist.toFixed(1)}px)`);
+
+        // 가닥 뿌리를 grab point로
+        mesh.getMatrixAt(bestJ, instanceMat);
+        const grabPoint = new THREE.Vector3().applyMatrix4(instanceMat).applyMatrix4(mesh.matrixWorld);
+
+        e.stopImmediatePropagation();
+        startGrabRef.current(strand.id, grabPoint, e.pointerId);
+      }
+    };
+
+    // capture 단계로 등록: 가닥 잡았을 때 OrbitControls가 drag를 시작하지 않도록
+    canvas.addEventListener("pointerdown", handleDown, { capture: true });
+    return () => canvas.removeEventListener("pointerdown", handleDown, { capture: true });
+  }, [gl, camera]); // gl·camera는 안정적 참조
+
+  // ── 6. 콧수염 ─────────────────────────────────────────────────────────
   const mustScale = Math.min(1, Math.max(0, beardAmount / 0.2));
 
   const mustGeoL = useMemo(() => {
@@ -519,17 +587,72 @@ export function SantaBeard({
     mesh.instanceMatrix.needsUpdate = true;
   }, [strandData, showRoots]);
 
+  const pulledSet = useMemo(
+    () => new Set([...pulledIds, ...internalPulledIds]),
+    [pulledIds, internalPulledIds],
+  );
+
+  // ── FPS 추적 + 잡기 디버그 점 계산 (Canvas 안에서만 camera·matrixWorld 접근 가능) ──
+  const fpsRef = useRef({ frames: 0, last: 0 });
+  useFrame(({ clock }) => {
+    // FPS
+    fpsRef.current.frames++;
+    const now = clock.elapsedTime;
+    if (now - fpsRef.current.last >= 1.0) {
+      overlayStore.update({
+        fps: Math.round(fpsRef.current.frames / (now - fpsRef.current.last)),
+      });
+      fpsRef.current.frames = 0;
+      fpsRef.current.last   = now;
+    }
+
+    // 잡기 디버그 점: show=false면 빈 배열로 초기화하고 종료
+    if (!grabDebugStore.get().show) {
+      if (grabDebugStore.get().dots.length > 0) grabDebugStore.update({ dots: [] });
+      return;
+    }
+
+    const mesh = outerRef.current;
+    if (!mesh) { grabDebugStore.update({ dots: [] }); return; }
+
+    const rect     = gl.domElement.getBoundingClientRect();
+    const order    = shuffleOrderRef.current;
+    const strands  = strandDataRef.current;
+    const beardAmt = beardAmountRef.current;
+    const visCount = Math.round(order.length * beardAmt);
+
+    const pSet       = new Set([...externalPulledRef.current, ...internalPulledRef.current]);
+    const instanceMat = new THREE.Matrix4();
+    const worldMid    = new THREE.Vector3();
+    const tmpNdc      = new THREE.Vector3();
+    const newDots: { x: number; y: number }[] = [];
+
+    for (let j = 0; j < visCount; j++) {
+      const sid = strands[order[j]]?.id;
+      if (sid == null || pSet.has(sid)) continue;
+
+      mesh.getMatrixAt(j, instanceMat);
+      worldMid.set(0, 0.5, 0).applyMatrix4(instanceMat).applyMatrix4(mesh.matrixWorld);
+      tmpNdc.copy(worldMid).project(camera);
+      if (tmpNdc.z > 1) continue;
+
+      newDots.push({
+        x: rect.left + (tmpNdc.x * 0.5 + 0.5) * rect.width,
+        y: rect.top  + (1 - (tmpNdc.y * 0.5 + 0.5)) * rect.height,
+      });
+    }
+    grabDebugStore.update({ dots: newDots });
+  });
+
   if (paintMode) return null;
   if (beardAmount <= 0 && mustScale <= 0) return null;
 
   return (
     <group>
-      <instancedMesh ref={innerRef} args={[strandGeoInner, mat, MAX_INST]} />
-      <instancedMesh ref={midRef}   args={[strandGeoMid,   mat, MAX_INST]} />
-      <instancedMesh ref={outerRef} args={[strandGeoOuter, mat, MAX_INST]} />
+      <instancedMesh ref={innerRef} args={[strandGeoInner, mat, MAX_INST]} raycast={() => null} />
+      <instancedMesh ref={midRef}   args={[strandGeoMid,   mat, MAX_INST]} raycast={() => null} />
+      <instancedMesh ref={outerRef} args={[strandGeoOuter, mat, MAX_INST]} raycast={() => null} />
       <instancedMesh ref={debugRef} args={[debugGeo, debugMat, Math.max(1, MAX_INST)]} />
-
-      {showStats && <PerfDisplay strandCount={strandData.length} />}
 
       {mustScale > 0 && (
         <group position={[faceX, mustY, MUST_Z]} scale={mustScale}>

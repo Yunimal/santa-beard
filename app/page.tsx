@@ -1,10 +1,61 @@
 "use client";
-import { Suspense, useState, useEffect } from "react";
+import { Suspense, useState, useEffect, useRef } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
-import { OrbitControls, Float, Environment, ContactShadows } from "@react-three/drei";
+import { OrbitControls, Environment, ContactShadows } from "@react-three/drei";
 import { useControls } from "leva";
 import { Santa, Expression } from "@/components/Santa";
 import { DevPanel } from "@/components/DevPanel";
+import { GrabDebugOverlay } from "@/components/GrabDebugOverlay";
+import { overlayStore } from "@/stores/overlayStore";
+
+// ── Canvas 밖 HUD: 당기기 상태 ───────────────────────────────────────────────
+function PullerHUDDisplay() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const { pullState, pullStrandId, pullTension } = overlayStore.get();
+      if (pullState === "idle") { el.style.display = "none"; return; }
+      el.style.display = "block";
+      el.textContent = `#${pullStrandId} | ${pullState} | 장력 ${Math.round(pullTension * 100)}%`;
+    };
+    update();
+    return overlayStore.subscribe(update);
+  }, []);
+  return (
+    <div ref={ref} style={{
+      position: "fixed", top: 16, left: "50%", transform: "translateX(-50%)",
+      background: "rgba(0,0,0,0.6)", color: "white",
+      padding: "4px 12px", borderRadius: 6, fontSize: 13,
+      fontFamily: "monospace", display: "none", zIndex: 1000, pointerEvents: "none",
+    }} />
+  );
+}
+
+// ── Canvas 밖 HUD: FPS / 가닥 수 ─────────────────────────────────────────────
+function PerfHUDDisplay() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const { fps, strandCount, showStats } = overlayStore.get();
+      el.style.display = showStats ? "block" : "none";
+      el.textContent = `${fps} FPS | ${strandCount} strands`;
+    };
+    update();
+    return overlayStore.subscribe(update);
+  }, []);
+  return (
+    <div ref={ref} style={{
+      position: "fixed", bottom: 16, right: 16,
+      background: "rgba(0,0,0,0.5)", color: "white",
+      padding: "4px 8px", borderRadius: 4, fontSize: 12,
+      fontFamily: "monospace", zIndex: 1000, pointerEvents: "none",
+    }} />
+  );
+}
 
 // ── 카메라 컨트롤러 (Canvas 안에서만 useThree 사용 가능) ───────────────────
 function CameraController({
@@ -66,16 +117,20 @@ export default function Home() {
   return (
     <div style={{ width: "100vw", height: "100vh", background: "#fffbea" }}>
       <DevPanel expression={expression} onSelect={setExpression} />
+      <GrabDebugOverlay />
+      <PullerHUDDisplay />
+      <PerfHUDDisplay />
       <Canvas camera={{ position: [0, 0.5, 5] }}>
         <Environment preset="studio" />
         <Suspense fallback={null}>
-          <Float speed={1.5} floatIntensity={0.6} rotationIntensity={0} floatingRange={[-0.1, 0.1]}>
+          {/* [TEST] Float 일시 비활성화 — 클릭 판정 확인용 */}
+          {/* <Float speed={1.5} floatIntensity={0.6} rotationIntensity={0} floatingRange={[-0.1, 0.1]}> */}
             <Santa
               expression={expression}
               onPaintModeChange={setPaintMode}
               santaY={santaY}
             />
-          </Float>
+          {/* </Float> */}
           <ContactShadows
             position={[0, -2.2, 0]}
             opacity={0.35}
