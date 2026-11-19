@@ -14,7 +14,6 @@ function CameraController({
   targetYOffset,
   cameraTilt,
   paintMode,
-  grabMode = false,
 }: {
   santaY: number;
   cameraYOffset: number;
@@ -22,7 +21,6 @@ function CameraController({
   targetYOffset: number;
   cameraTilt: number;
   paintMode: boolean;
-  grabMode?: boolean;
 }) {
   const { camera, controls, size } = useThree();
 
@@ -46,14 +44,13 @@ function CameraController({
     orbits.update(); // zero delta → position unchanged, lookAt 갱신
   }, [santaY, cameraYOffset, cameraZ, targetYOffset, cameraTilt, camera, controls, size]);
 
-  return <OrbitControls makeDefault enabled={!paintMode && !grabMode} />; // grabMode optional, defaults false
+  return <OrbitControls makeDefault enabled={!paintMode} />;
 }
 
 // ── 메인 페이지 ──────────────────────────────────────────────────────────────
 export default function Home() {
   const [expression, setExpression] = useState<Expression>("idle");
   const [paintMode, setPaintMode]   = useState(false);
-  const [grabMode,  setGrabMode]    = useState(false);
 
   const { santaY } = useControls("움직임", {
     santaY: { value: 0, min: -3, max: 3, step: 0.05, label: "Y 위치" },
@@ -76,7 +73,6 @@ export default function Home() {
             <Santa
               expression={expression}
               onPaintModeChange={setPaintMode}
-              onGrabChange={setGrabMode}
               santaY={santaY}
             />
           </Float>
@@ -95,7 +91,6 @@ export default function Home() {
           targetYOffset={targetYOffset}
           cameraTilt={cameraTilt}
           paintMode={paintMode}
-          grabMode={grabMode}
         />
       </Canvas>
     </div>
