@@ -8,6 +8,7 @@ import { DevPanel } from "@/components/DevPanel";
 import { GrabDebugOverlay } from "@/components/GrabDebugOverlay";
 import { overlayStore } from "@/stores/overlayStore";
 
+
 // ── Canvas 밖 HUD: 당기기 상태 ───────────────────────────────────────────────
 function PullerHUDDisplay() {
   const ref = useRef<HTMLDivElement>(null);
@@ -102,6 +103,21 @@ function CameraController({
 export default function Home() {
   const [expression, setExpression] = useState<Expression>("idle");
   const [paintMode, setPaintMode]   = useState(false);
+
+  const { pull2Threshold } = useControls("산타 반응", {
+    pull2Threshold: { value: 0.6, min: 0, max: 1, step: 0.01, label: "pull2 기준값" },
+  });
+  const pull2ThresholdRef = useRef(pull2Threshold);
+  useEffect(() => { pull2ThresholdRef.current = pull2Threshold; }, [pull2Threshold]);
+
+  useEffect(() => {
+    return overlayStore.subscribe(() => {
+      const { pullState, pullTension } = overlayStore.get();
+      if (pullState !== "grabbing") { setExpression("idle"); return; }
+      if (pullTension <= 0) { setExpression("idle"); return; }
+      setExpression(pullTension > pull2ThresholdRef.current ? "pull2" : "pull1");
+    });
+  }, []);
 
   const { santaY } = useControls("움직임", {
     santaY: { value: 0, min: -3, max: 3, step: 0.05, label: "Y 위치" },

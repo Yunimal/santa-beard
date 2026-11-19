@@ -1,8 +1,10 @@
 "use client";
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { useGLTF, Center } from "@react-three/drei";
+import { useFrame } from "@react-three/fiber";
 import { useControls } from "leva";
 import * as THREE from "three";
+import { overlayStore } from "@/stores/overlayStore";
 import { type Expression } from "./santaExpressions";
 import { SantaBrows } from "./SantaBrows";
 import { SantaMouth } from "./SantaMouth";
@@ -66,6 +68,59 @@ export function Santa({
     faceX: { value: FACE.x, min: -0.3, max: 0.3, step: 0.005 },
   });
 
+  const { headPullAmount, headTiltMax } = useControls("산타 반응", {
+    headPullAmount: { value: 0.15, min: 0, max: 0.5, step: 0.01, label: "끌려오는 정도" },
+    headTiltMax:    { value: 5,    min: 0, max: 15,  step: 0.5,  label: "기울기 최대 (도)" },
+  });
+  const headPullAmountRef = useRef(headPullAmount);
+  const headTiltMaxRef    = useRef(headTiltMax);
+  useEffect(() => { headPullAmountRef.current = headPullAmount; }, [headPullAmount]);
+  useEffect(() => { headTiltMaxRef.current    = headTiltMax;    }, [headTiltMax]);
+
+  const innerGroupRef = useRef<THREE.Group>(null);
+  // px/py/pz: 위치 스프링,  rx/rz: 회전 스프링 (라디안)
+  const springRef = useRef({ px:0,py:0,pz:0, vx:0,vy:0,vz:0, rx:0,rz:0, rvx:0,rvz:0 });
+
+  useFrame((_, dt) => {
+    const { pullState, pullTension, pullFingerPos, pullGrabStartLocal } = overlayStore.get();
+
+    let tpx=0, tpy=0, tpz=0, trx=0, trz=0;
+
+    if (pullState === "grabbing" && pullTension > 0) {
+      // drag 벡터: GLB 로컬 공간. 계층에 회전 없고 균일 스케일만 있으므로
+      // 정규화 방향은 innerGroup(세계) 공간과 동일
+      const dx = pullFingerPos[0] - pullGrabStartLocal[0];
+      const dy = pullFingerPos[1] - pullGrabStartLocal[1];
+      const dz = pullFingerPos[2] - pullGrabStartLocal[2];
+      const len = Math.sqrt(dx*dx + dy*dy + dz*dz);
+      if (len > 0.001) {
+        const nx = dx/len, ny = dy/len, nz = dz/len;
+        const amt = headPullAmountRef.current * pullTension;
+        tpx = nx * amt;
+        tpy = ny * amt;
+        tpz = nz * amt;
+        // 기울기: 당기는 방향으로 고개가 살짝 기움
+        const maxRad = headTiltMaxRef.current * (Math.PI / 180);
+        trx = -ny * maxRad * pullTension;  // 위아래 → X축 회전
+        trz = -nx * maxRad * pullTension;  // 좌우   → Z축 회전
+      }
+    }
+
+    const sp = springRef.current;
+    const K = 250, D = 18;
+    sp.vx  += ((tpx - sp.px) * K - sp.vx  * D) * dt;  sp.px  += sp.vx  * dt;
+    sp.vy  += ((tpy - sp.py) * K - sp.vy  * D) * dt;  sp.py  += sp.vy  * dt;
+    sp.vz  += ((tpz - sp.pz) * K - sp.vz  * D) * dt;  sp.pz  += sp.vz  * dt;
+    sp.rvx += ((trx - sp.rx) * K - sp.rvx * D) * dt;  sp.rx  += sp.rvx * dt;
+    sp.rvz += ((trz - sp.rz) * K - sp.rvz * D) * dt;  sp.rz  += sp.rvz * dt;
+
+    if (innerGroupRef.current) {
+      innerGroupRef.current.position.set(sp.px, sp.py, sp.pz);
+      innerGroupRef.current.rotation.x = sp.rx;
+      innerGroupRef.current.rotation.z = sp.rz;
+    }
+  });
+
   const { scene } = useGLTF("/models/santa-head.glb");
 
   // 셰이더 uniforms — useMemo로 한 번만 생성, SantaCheeks가 매 프레임 .value를 갱신
@@ -121,6 +176,7 @@ export function Santa({
 
   return (
     <group position-y={santaY}>
+    <group ref={innerGroupRef}>
     <Center>
       <group scale={3}>
         <primitive object={head} />
@@ -132,6 +188,7 @@ export function Santa({
         <BeardPainter onPaintModeChange={setPaintMode} />
       </group>
     </Center>
+    </group>
     </group>
   );
 }
