@@ -326,7 +326,7 @@ export default function Home() {
   }, []);
 
   const { santaY } = useControls("움직임", {
-    santaY: { value: 0, min: -3, max: 3, step: 0.05, label: "Y 위치" },
+    santaY: { value: 0, min: -3, max: 8, step: 0.05, label: "Y 위치" },
   });
 
   const { cameraYOffset, cameraZ, targetYOffset, cameraTilt } = useControls("카메라", {

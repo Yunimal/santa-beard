@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useRef, useEffect } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
+import { useControls } from "leva";
 import * as THREE from "three";
 import { buildFallingStrandGeo } from "./beardGeometry";
 import { FLOOR_DATA, type FloorStrandDatum } from "./floorData";
@@ -184,9 +185,14 @@ export function BeardFloor() {
   const phase              = useGameStore(s => s.phase);
   const setSelectedFloorPos = useGameStore(s => s.setSelectedFloorPos);
 
+  const { floorLenMul, floorThickMul } = useControls("바닥 수염", {
+    floorLenMul:   { value: 1.5, min: 0.5, max: 4.0, step: 0.05, label: "길이 배율" },
+    floorThickMul: { value: 0.5, min: 0.1, max: 2.0, step: 0.05, label: "굵기 배율" },
+  });
+
   const geos = useMemo(
-    () => CURL_LEVELS.map(c => buildFallingStrandGeo(0.5, c)),
-    [],
+    () => CURL_LEVELS.map(c => buildFallingStrandGeo(0.5, c, floorLenMul, floorThickMul)),
+    [floorLenMul, floorThickMul],
   );
   useEffect(() => () => { geos.forEach(g => g.dispose()); }, [geos]);
 
@@ -263,6 +269,14 @@ export function BeardFloor() {
   const normalMeshRefs  = useRef<Array<THREE.InstancedMesh | null>>(Array(NUM_BUCKETS).fill(null));
   const dimMeshRefs     = useRef<Array<THREE.InstancedMesh | null>>(Array(NUM_BUCKETS).fill(null));
   const selectedMeshRef = useRef<THREE.InstancedMesh | null>(null);
+
+  // leva 배율 변경 시 기존 InstancedMesh에 새 지오메트리 교체 (selectedGeoIdx는 고정값)
+  useEffect(() => {
+    normalMeshRefs.current.forEach((mesh, i) => { if (mesh) mesh.geometry = geos[i]; });
+    dimMeshRefs.current.forEach(   (mesh, i) => { if (mesh) mesh.geometry = geos[i]; });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (selectedMeshRef.current) selectedMeshRef.current.geometry = geos[selectedGeoIdx];
+  }, [geos]); // selectedGeoIdx는 [] deps useMemo라 불변 → dep 생략
 
   useEffect(() => {
     normalBuckets.forEach((bucket, bi) => {

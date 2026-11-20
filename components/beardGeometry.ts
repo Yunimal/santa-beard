@@ -64,9 +64,9 @@ export function buildStrandGeo(
   return geo;
 }
 
-export function buildFallingStrandGeo(thickness: number, curl: number): THREE.BufferGeometry {
-  const radius  = 0.012 + thickness * 0.025;  // GLB 로컬 단위: 0.012 → 0.037
-  const length  = 0.15  + thickness * 0.08;   // 0.15 → 0.23
+export function buildFallingStrandGeo(thickness: number, curl: number, lenMul = 1, thickMul = 1): THREE.BufferGeometry {
+  const radius  = (0.012 + thickness * 0.025) * thickMul;
+  const length  = (0.15  + thickness * 0.08)  * lenMul;
   const turns   = curl * 3;                   // 0 = 직선, 3 = 나선형
   const helixR  = curl * 0.025;
   const segments = 24;

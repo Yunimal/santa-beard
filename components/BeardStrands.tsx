@@ -71,6 +71,11 @@ export function BeardStrands({
     }, { collapsed: true }),
   });
 
+  const { floorLenMul, floorThickMul } = useControls("바닥 수염", {
+    floorLenMul:   { value: 1.5, min: 0.5, max: 4.0, step: 0.05, label: "길이 배율" },
+    floorThickMul: { value: 0.5, min: 0.1, max: 2.0, step: 0.05, label: "굵기 배율" },
+  });
+
   const mat = useMemo(
     () => new THREE.MeshPhysicalMaterial({
       color: "#f4efe6", roughness: 0.4, metalness: 0,
@@ -125,14 +130,18 @@ export function BeardStrands({
   const [fallenStrands, setFallenStrands] = useState<FallenStrand[]>([]);
 
   // leva → ref (subscription closure에서 접근)
-  const tipFollowRef = useRef(tipFollowRatio);
-  const popSpeedRef  = useRef(popSpeed);
-  const springKRef   = useRef(springK);
-  const springDRef   = useRef(springDamp);
-  useEffect(() => { tipFollowRef.current = tipFollowRatio; }, [tipFollowRatio]);
-  useEffect(() => { popSpeedRef.current  = popSpeed; },        [popSpeed]);
-  useEffect(() => { springKRef.current   = springK; },         [springK]);
-  useEffect(() => { springDRef.current   = springDamp; },      [springDamp]);
+  const tipFollowRef    = useRef(tipFollowRatio);
+  const popSpeedRef     = useRef(popSpeed);
+  const springKRef      = useRef(springK);
+  const springDRef      = useRef(springDamp);
+  const floorLenMulRef  = useRef(floorLenMul);
+  const floorThickMulRef = useRef(floorThickMul);
+  useEffect(() => { tipFollowRef.current    = tipFollowRatio; }, [tipFollowRatio]);
+  useEffect(() => { popSpeedRef.current     = popSpeed; },        [popSpeed]);
+  useEffect(() => { springKRef.current      = springK; },         [springK]);
+  useEffect(() => { springDRef.current      = springDamp; },      [springDamp]);
+  useEffect(() => { floorLenMulRef.current  = floorLenMul; },     [floorLenMul]);
+  useEffect(() => { floorThickMulRef.current = floorThickMul; },  [floorThickMul]);
 
   // shuffleOrder 역매핑
   const idToShuffleIdxRef = useRef(new Map<number, number>());
@@ -177,7 +186,7 @@ export function BeardStrands({
           // 가닥 모양 랜덤 생성 (서버 연결 전 로컬 랜덤)
           const thickness = Math.random();
           const curl      = Math.random();
-          const newGeo    = buildFallingStrandGeo(thickness, curl);
+          const newGeo    = buildFallingStrandGeo(thickness, curl, floorLenMulRef.current, floorThickMulRef.current);
           fallingGeoRef.current = newGeo;
           if (proxyMeshRef.current) proxyMeshRef.current.geometry = newGeo;
           popBounced.current = false;
