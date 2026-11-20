@@ -5,7 +5,7 @@ import { useGameStore } from "@/stores/gameStore";
 type AnimState = "entering" | "floating" | "shaking" | "sending" | "gone";
 
 // ── 편지지 가로 줄 ─────────────────────────────────────────────────────────────
-function PaperLines({ lineHeight }: { lineHeight: number }) {
+export function PaperLines({ lineHeight }: { lineHeight: number }) {
   return (
     <div
       aria-hidden

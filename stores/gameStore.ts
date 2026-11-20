@@ -1,6 +1,9 @@
 import { create } from "zustand";
+import type { WishItem } from "@/components/mockWishes";
 
-export type GamePhase = "intro" | "writing" | "sent" | "pulled" | "receipt" | "floor";
+export type GamePhase =
+  | "intro" | "writing" | "sent" | "pulled" | "receipt"
+  | "floor" | "reading" | "replying" | "sending_reply" | "strand_lit" | "replied" | "finish";
 
 interface GameState {
   phase: GamePhase;
@@ -8,10 +11,13 @@ interface GameState {
   pullNumber: number;
   shakeCount: number;
   mountKey: number;
-  strandThickness: number;  // 0-1, 랜덤 (서버 연결 전 로컬)
-  strandCurl: number;       // 0-1, 랜덤 (서버 연결 전 로컬)
-  landingKey: number;       // 착지마다 증가 → StrandInfoCard 트리거
+  strandThickness: number;
+  strandCurl: number;
+  landingKey: number;
   selectedFloorPos: [number, number, number] | null;
+  selectedWish: WishItem | null;
+  strandDismissed: boolean;
+
   advanceToWriting: () => void;
   submitWish: (wish: string) => void;
   markPulled: () => void;
@@ -22,6 +28,13 @@ interface GameState {
   setStrandProps: (thickness: number, curl: number) => void;
   triggerLanding: () => void;
   setSelectedFloorPos: (pos: [number, number, number]) => void;
+  openSelectedWish: (wish: WishItem) => void;
+  startReplying: () => void;
+  dismissWish: () => void;
+  beginSendReply: () => void;
+  advanceToStrandLit: () => void;
+  sendReply: () => void;
+  advanceToFinish: () => void;
 }
 
 export const useGameStore = create<GameState>((set) => ({
@@ -34,14 +47,24 @@ export const useGameStore = create<GameState>((set) => ({
   strandCurl: 0,
   landingKey: 0,
   selectedFloorPos: null,
-  advanceToWriting: () => set({ phase: "writing" }),
-  submitWish: (wish) => set({ wish, phase: "sent" }),
-  markPulled: () => set((s) => ({ phase: "pulled", pullNumber: s.pullNumber + 1 })),
-  advanceToReceipt: () => set((s) => s.phase === "pulled" ? { phase: "receipt" } : {}),
-  advanceToFloor: () => set((s) => (s.phase === "receipt" || s.phase === "pulled") ? { phase: "floor" } : {}),
-  reset: () => set((s) => ({ phase: "intro", wish: "", mountKey: s.mountKey + 1, landingKey: 0, selectedFloorPos: null })),
-  triggerShake: () => set((s) => ({ shakeCount: s.shakeCount + 1 })),
-  setStrandProps: (thickness, curl) => set({ strandThickness: thickness, strandCurl: curl }),
-  triggerLanding: () => set((s) => ({ landingKey: s.landingKey + 1 })),
+  selectedWish: null,
+  strandDismissed: false,
+
+  advanceToWriting:  () => set({ phase: "writing" }),
+  submitWish:        (wish) => set({ wish, phase: "sent" }),
+  markPulled:        () => set((s) => ({ phase: "pulled", pullNumber: s.pullNumber + 1 })),
+  advanceToReceipt:  () => set((s) => s.phase === "pulled" ? { phase: "receipt" } : {}),
+  advanceToFloor:    () => set((s) => (s.phase === "receipt" || s.phase === "pulled") ? { phase: "floor" } : {}),
+  reset:             () => set((s) => ({ phase: "intro", wish: "", mountKey: s.mountKey + 1, landingKey: 0, selectedFloorPos: null, selectedWish: null, strandDismissed: false })),
+  triggerShake:      () => set((s) => ({ shakeCount: s.shakeCount + 1 })),
+  setStrandProps:    (thickness, curl) => set({ strandThickness: thickness, strandCurl: curl }),
+  triggerLanding:    () => set((s) => ({ landingKey: s.landingKey + 1 })),
   setSelectedFloorPos: (pos) => set({ selectedFloorPos: pos }),
+  openSelectedWish:   (wish) => set({ phase: "reading", selectedWish: wish }),
+  startReplying:      () => set({ phase: "replying" }),
+  dismissWish:        () => set({ phase: "finish", strandDismissed: true }),
+  beginSendReply:     () => set({ phase: "sending_reply" }),
+  advanceToStrandLit: () => set({ phase: "strand_lit" }),
+  sendReply:          () => set({ phase: "replied" }),
+  advanceToFinish:    () => set({ phase: "finish" }),
 }));

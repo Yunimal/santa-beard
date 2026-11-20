@@ -10,6 +10,7 @@ import { DevPanel } from "@/components/DevPanel";
 import { GrabDebugOverlay } from "@/components/GrabDebugOverlay";
 import { LetterOverlay } from "@/components/LetterOverlay";
 import { StrandInfoCard } from "@/components/StrandInfoCard";
+import { WishReadOverlay } from "@/components/WishReadOverlay";
 import { overlayStore } from "@/stores/overlayStore";
 import { useGameStore } from "@/stores/gameStore";
 
@@ -87,6 +88,44 @@ function PerfHUDDisplay() {
       padding: "4px 8px", borderRadius: 4, fontSize: 12,
       fontFamily: "monospace", zIndex: 1000, pointerEvents: "none",
     }} />
+  );
+}
+
+// ── 답장 완료 밝기 토스트 ─────────────────────────────────────────────────────
+function ReplyBrightnessToast() {
+  const phase = useGameStore((s) => s.phase);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (phase !== "replied") return;
+    const t1 = setTimeout(() => setVisible(true),  300);
+    const t2 = setTimeout(() => setVisible(false), 2200);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [phase]);
+
+  if (!visible) return null;
+
+  return (
+    <div
+      style={{
+        position: "fixed",
+        bottom: "14%",
+        left: "50%",
+        transform: "translateX(-50%)",
+        background: "rgba(255,255,255,0.92)",
+        padding: "10px 24px",
+        borderRadius: 20,
+        fontSize: 14,
+        color: "#5a3e2b",
+        boxShadow: "0 2px 14px rgba(0,0,0,0.1)",
+        whiteSpace: "nowrap",
+        zIndex: 500,
+        pointerEvents: "none",
+        fontFamily: "var(--font-letter), 'Gaegu', cursive",
+      }}
+    >
+      내 수염이 30% 더 밝아졌어요
+    </div>
   );
 }
 
@@ -179,6 +218,7 @@ function CameraController({
     fromTarget:  new THREE.Vector3(),
     toPos:       new THREE.Vector3(),
     toTarget:    new THREE.Vector3(),
+    dest:        "floor" as "floor" | "santa",
   });
 
   const nudgeRef = useRef({
@@ -188,9 +228,12 @@ function CameraController({
     toTarget:   new THREE.Vector3(),
   });
 
-  // 산타 카메라 초기 설정 (floor 단계에서는 건너뜀)
+  // 산타 카메라 초기 설정 (floor 관련 phase에서는 카메라를 건드리지 않음)
   useEffect(() => {
-    if (phase === "floor") return;
+    if (
+      phase === "floor" || phase === "reading" || phase === "replying" ||
+      phase === "sending_reply" || phase === "strand_lit" || phase === "replied"
+    ) return;
     if (!controls) return;
     const aspect = size.width / size.height;
     const responsiveZ = aspect >= 1 ? cameraZ : cameraZ / aspect;
@@ -205,25 +248,48 @@ function CameraController({
     orb.update();
   }, [santaY, cameraYOffset, cameraZ, targetYOffset, cameraTilt, camera, controls, size, phase]);
 
-  // floor 전환 시작
+  // floor 전환 시작 / replied 시 산타로 복귀
   useEffect(() => {
     if (!controls) return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const orb = controls as any;
-    if (phase !== "floor") {
+    if (phase === "floor") {
+      const tr = transRef.current;
+      tr.fromPos.copy(camera.position);
+      tr.fromTarget.copy(orb.target);
+      tr.toPos.set(floorCamX, floorCamY, floorCamZ);
+      tr.toTarget.set(0, floorTargetY, 0);
+      tr.t = 0;
+      tr.dest = "floor";
+      tr.active = true;
+      nudgeRef.current.active = false;
+      orb.enabled = false;
+    } else if (phase === "replied") {
       clearFloorLimits(orb);
       nudgeRef.current.active = false;
-      return;
+      const tr = transRef.current;
+      tr.fromPos.copy(camera.position);
+      tr.fromTarget.copy(orb.target);
+      const aspect = size.width / size.height;
+      const responsiveZ = aspect >= 1 ? cameraZ : cameraZ / aspect;
+      const tiltRad = (cameraTilt * Math.PI) / 180;
+      const targetY = santaY + targetYOffset;
+      const camY = targetY + cameraYOffset + responsiveZ * Math.sin(tiltRad);
+      const camZ = responsiveZ * Math.cos(tiltRad);
+      tr.toPos.set(0, camY, camZ);
+      tr.toTarget.set(0, targetY, 0);
+      tr.t = 0;
+      tr.dest = "santa";
+      tr.active = true;
+      orb.enabled = false;
+    } else if (phase === "sending_reply" || phase === "strand_lit") {
+      // 카메라 바닥 유지, orbit 비활성화
+      nudgeRef.current.active = false;
+      orb.enabled = false;
+    } else {
+      clearFloorLimits(orb);
+      nudgeRef.current.active = false;
     }
-    const tr = transRef.current;
-    tr.fromPos.copy(camera.position);
-    tr.fromTarget.copy(orb.target);
-    tr.toPos.set(floorCamX, floorCamY, floorCamZ);
-    tr.toTarget.set(0, floorTargetY, 0);
-    tr.t = 0;
-    tr.active = true;
-    nudgeRef.current.active = false;
-    orb.enabled = false;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
@@ -268,16 +334,19 @@ function CameraController({
       if (tr.t >= 1) {
         tr.active = false;
         orb.enabled = true;
-        applyFloorLimits(orb);
-        // 선택된 수염 쪽으로 카메라 살짝 당기기
-        const selPos = useGameStore.getState().selectedFloorPos;
-        if (selPos) {
-          const nr = nudgeRef.current;
-          nr.fromTarget.copy(orb.target);
-          nr.toTarget.set(selPos[0] * 0.4, floorTargetY, selPos[2] * 0.4);
-          nr.t = 0;
-          nr.active = true;
+        if (tr.dest === "floor") {
+          applyFloorLimits(orb);
+          // 선택된 수염 쪽으로 카메라 살짝 당기기
+          const selPos = useGameStore.getState().selectedFloorPos;
+          if (selPos) {
+            const nr = nudgeRef.current;
+            nr.fromTarget.copy(orb.target);
+            nr.toTarget.set(selPos[0] * 0.4, floorTargetY, selPos[2] * 0.4);
+            nr.t = 0;
+            nr.active = true;
+          }
         }
+        // "santa" dest: floor limits 없음, orbit 자유롭게
       }
       return;
     }
@@ -315,8 +384,38 @@ export default function Home() {
   const pull2ThresholdRef = useRef(pull2Threshold);
   useEffect(() => { pull2ThresholdRef.current = pull2Threshold; }, [pull2Threshold]);
 
+  const phase = useGameStore((s) => s.phase);
+
+  // sending_reply → 1.15초 뒤 strand_lit (편지 날아가는 동안 카메라 바닥 유지)
+  useEffect(() => {
+    if (phase !== "sending_reply") return;
+    const t = setTimeout(() => useGameStore.getState().advanceToStrandLit(), 1150);
+    return () => clearTimeout(t);
+  }, [phase]);
+
+  // strand_lit → 1.5초 뒤 replied (캔디케인 충분히 보여준 뒤 산타로 복귀)
+  useEffect(() => {
+    if (phase !== "strand_lit") return;
+    const t = setTimeout(() => useGameStore.getState().sendReply(), 1500);
+    return () => clearTimeout(t);
+  }, [phase]);
+
+  // "replied": 인자한 웃음 → 2.5초 뒤 마무리로
+  useEffect(() => {
+    if (phase !== "replied") return;
+    setExpression("happy");
+    const t1 = setTimeout(() => setExpression("idle"), 2000);
+    const t2 = setTimeout(() => {
+      console.log("마무리로 이동");
+      useGameStore.getState().advanceToFinish();
+    }, 2500);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [phase]);
+
   useEffect(() => {
     return overlayStore.subscribe(() => {
+      // "replied" 중에는 happy 표정 보호
+      if (useGameStore.getState().phase === "replied") return;
       const { pullState, pullTension } = overlayStore.get();
       if (pullState !== "grabbing") { setExpression("idle"); return; }
       if (pullTension <= 0) { setExpression("idle"); return; }
@@ -349,8 +448,10 @@ export default function Home() {
       <PullerHUDDisplay />
       <PerfHUDDisplay />
       <LetterOverlayMounted />
+      <WishReadOverlay />
       <PullHint />
       <StrandInfoCard />
+      <ReplyBrightnessToast />
       <Canvas camera={{ position: [0, 0.5, 5] }}>
         <Environment preset="studio" />
         <Suspense fallback={null}>

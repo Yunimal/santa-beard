@@ -5,7 +5,29 @@ import { useControls } from "leva";
 import * as THREE from "three";
 import { buildFallingStrandGeo } from "./beardGeometry";
 import { generateFloorData, type FloorStrandDatum } from "./floorData";
-import { useGameStore } from "@/stores/gameStore";
+import { useGameStore, type GamePhase } from "@/stores/gameStore";
+import { pickRandomWish } from "./mockWishes";
+
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+
+function makeCandyCaneTexture(): THREE.CanvasTexture {
+  const W = 2, H = 32;
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d")!;
+  const bands = 8;
+  const bH = H / bands;
+  for (let i = 0; i < bands; i++) {
+    ctx.fillStyle = i % 2 === 0 ? "#cc1111" : "#11aa11";
+    ctx.fillRect(0, i * bH, W, bH);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace  = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 2.5);
+  return tex;
+}
 
 export const FLOOR_WORLD_Y = -2.2;
 
@@ -187,7 +209,7 @@ function FloorClickDetector({ worldPos, clickRadius }: {
       const r = clickRadiusRef.current;
       console.log(`바닥 클릭: 선택 수염과의 거리 ${dist.toFixed(1)}px, 반경 ${r}px`);
       if (dist <= r) {
-        console.log("선택된 수염 열기");
+        useGameStore.getState().openSelectedWish(pickRandomWish());
       }
     };
 
@@ -202,6 +224,7 @@ function FloorClickDetector({ worldPos, clickRadius }: {
 
 export function BeardFloor() {
   const phase               = useGameStore(s => s.phase);
+  const strandDismissed     = useGameStore(s => s.strandDismissed);
   const setSelectedFloorPos = useGameStore(s => s.setSelectedFloorPos);
 
   const { floorLenMul, floorThickMul, floorSpread, floorPeakH } = useControls("바닥 수염", {
@@ -262,6 +285,25 @@ export function BeardFloor() {
   }, []);
 
   useEffect(() => () => { normalMat.dispose(); dimMat.dispose(); selectedMat.dispose(); }, [normalMat, dimMat, selectedMat]);
+
+  // 캔디케인 소재 (strand_lit/replied 에서 활성화)
+  const candyData = useMemo(() => {
+    const tex = makeCandyCaneTexture();
+    const mat = new THREE.MeshPhysicalMaterial({
+      roughness: 0.2, metalness: 0,
+      clearcoat: 0.9, clearcoatRoughness: 0.1,
+      map: tex,
+      emissive: new THREE.Color("#ffffff"),
+      emissiveMap: tex,
+      emissiveIntensity: 5.0,
+      toneMapped: false,
+    });
+    return { mat, tex };
+  }, []);
+  useEffect(() => () => { candyData.mat.dispose(); candyData.tex.dispose(); }, [candyData]);
+
+  type CandyMode = "off" | "flash" | "steady";
+  const candyRef = useRef<{ mode: CandyMode; flashProg: number }>({ mode: "off", flashProg: 0 });
 
   // floor 단계에서 나머지 수염 어둡게 → 선택 수염 대비 강화
   useEffect(() => {
@@ -357,6 +399,37 @@ export function BeardFloor() {
   const posVecRef  = useRef(new THREE.Vector3());
   const sclVecRef  = useRef(new THREE.Vector3());
 
+  // 상승/훌쩍 애니메이션 state
+  type RiseMode = "idle" | "rising" | "risen" | "sniffling" | "gone";
+  const riseRef  = useRef<{ mode: RiseMode; progress: number }>({ mode: "idle", progress: 0 });
+  const phaseRef = useRef<GamePhase>(phase);
+  useEffect(() => { phaseRef.current = phase; }, [phase]);
+
+  useEffect(() => {
+    if (phase === "reading") {
+      riseRef.current = { mode: "rising", progress: 0 };
+    } else if (
+      phase !== "replying" && phase !== "sending_reply" &&
+      phase !== "strand_lit" && phase !== "replied"
+    ) {
+      const m = riseRef.current.mode;
+      if (m !== "sniffling" && m !== "gone") riseRef.current.mode = "idle";
+    }
+  }, [phase]);
+
+  // strand_lit: 캔디케인 소재로 교체 + 반짝임 시작
+  useEffect(() => {
+    if (phase !== "strand_lit") return;
+    candyRef.current = { mode: "flash", flashProg: 0 };
+    const mesh = selectedMeshRef.current;
+    if (mesh) (mesh as THREE.InstancedMesh).material = candyData.mat;
+  }, [phase, candyData]);
+
+  useEffect(() => {
+    if (!strandDismissed) return;
+    riseRef.current = { mode: "sniffling", progress: 0 };
+  }, [strandDismissed]);
+
   useEffect(() => {
     const d = selectedDatum;
     const s = STRAND_SCALE * (0.8 + d.thickness * 0.4);
@@ -365,17 +438,67 @@ export function BeardFloor() {
     selAnimRef.current = { s, quat, baseY: FLOOR_WORLD_Y + d.yOff, x: d.x, z: d.z };
   }, [selectedDatum]);
 
-  // 2단계 수염: emissive 맥박 + 위아래 둥둥
-  useFrame(({ clock }) => {
+  // 2단계 수염: emissive 맥박 + 위아래 둥둥 + 상승/훌쩍 + 캔디케인
+  useFrame(({ clock }, delta) => {
     const t = clock.getElapsedTime();
-    selectedMat.emissiveIntensity = emissiveBase + emissivePulseAmp * Math.sin(t * 1.4);
+    const candy = candyRef.current;
+
+    if (candy.mode !== "off") {
+      // 캔디케인 활성화: 반짝임 → 조용한 맥박
+      if (candy.mode === "flash") {
+        candy.flashProg = Math.min(1, candy.flashProg + delta / 0.4);
+        candyData.mat.emissiveIntensity = 5.0 + Math.max(0, 1 - candy.flashProg) * 7;
+        if (candy.flashProg >= 1) candy.mode = "steady";
+      } else {
+        candyData.mat.emissiveIntensity = 4.5 + 0.5 * Math.sin(t * 2.5);
+      }
+    } else {
+      // 일반 selectedMat emissive 맥박
+      selectedMat.emissive.set("#ffd080");
+      selectedMat.emissiveIntensity = emissiveBase + emissivePulseAmp * Math.sin(t * 1.4);
+    }
 
     const mesh = selectedMeshRef.current;
     if (!mesh) return;
+
+    const rise = riseRef.current;
+
+    if (rise.mode === "gone") {
+      mesh.count = 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      return;
+    }
+
+    let extraY = 0;
+    let scale  = 1;
+
+    if (rise.mode === "rising") {
+      rise.progress = Math.min(1, rise.progress + delta / 0.8);
+      extraY = easeOutCubic(rise.progress) * 0.45;
+      if (rise.progress >= 1) rise.mode = "risen";
+    } else if (rise.mode === "risen") {
+      extraY = 0.45;
+    } else if (rise.mode === "sniffling") {
+      rise.progress = Math.min(1, rise.progress + delta / 1.0);
+      if (rise.progress < 0.5) {
+        extraY = 0.45 + Math.sin(rise.progress * Math.PI * 12) * 0.04;
+      } else {
+        extraY = 0.45;
+        scale  = Math.max(0.001, 1 - (rise.progress - 0.5) / 0.5);
+      }
+      if (rise.progress >= 1) {
+        rise.mode = "gone";
+        mesh.count = 0;
+        mesh.instanceMatrix.needsUpdate = true;
+        return;
+      }
+    }
+
+    mesh.count = 1;
     const a = selAnimRef.current;
-    const floatY = a.baseY + floatBaseY + floatAmp * Math.sin(t * floatSpeed * Math.PI * 2);
+    const floatY = a.baseY + floatBaseY + extraY + floatAmp * Math.sin(t * floatSpeed * Math.PI * 2);
     posVecRef.current.set(a.x, floatY, a.z);
-    sclVecRef.current.setScalar(a.s);
+    sclVecRef.current.setScalar(a.s * scale);
     m4Ref.current.compose(posVecRef.current, a.quat, sclVecRef.current);
     mesh.setMatrixAt(0, m4Ref.current);
     mesh.instanceMatrix.needsUpdate = true;

@@ -86,7 +86,7 @@ export function buildTaperedTube(
 ): THREE.BufferGeometry {
   const frames = curve.computeFrenetFrames(segments, false);
   const sPts   = curve.getSpacedPoints(segments);
-  const pos: number[] = [], idx: number[] = [];
+  const pos: number[] = [], uvs: number[] = [], idx: number[] = [];
   for (let i = 0; i <= segments; i++) {
     const t = i / segments;
     const r = endR + (midR - endR) * Math.sin(t * Math.PI);
@@ -98,6 +98,7 @@ export function buildTaperedTube(
         p.y + r * (Math.cos(a) * N.y + Math.sin(a) * B.y),
         p.z + r * (Math.cos(a) * N.z + Math.sin(a) * B.z),
       );
+      uvs.push(j / radial, t); // U = circumference, V = length
     }
   }
   for (let i = 0; i < segments; i++)
@@ -107,6 +108,7 @@ export function buildTaperedTube(
     }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv",       new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   return geo;
