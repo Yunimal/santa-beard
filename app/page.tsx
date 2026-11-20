@@ -326,14 +326,14 @@ export default function Home() {
   }, []);
 
   const { santaY } = useControls("움직임", {
-    santaY: { value: 0, min: -3, max: 8, step: 0.05, label: "Y 위치" },
+    santaY: { value: 4.35, min: -3, max: 8, step: 0.05, label: "Y 위치" },
   });
 
   const { cameraYOffset, cameraZ, targetYOffset, cameraTilt } = useControls("카메라", {
-    cameraYOffset: { value: 0, min: -3, max: 3,  step: 0.05, label: "카메라 높이 보정" },
-    cameraZ:       { value: 5, min: 1,  max: 15, step: 0.1,  label: "카메라 거리" },
-    targetYOffset: { value: 0, min: -3, max: 3,  step: 0.05, label: "바라보는 높이 보정" },
-    cameraTilt:    { value: 5, min: 0,  max: 30, step: 1,    label: "내려다보는 각도 (°)" },
+    cameraYOffset: { value: -0.20, min: -3, max: 3,  step: 0.05, label: "카메라 높이 보정" },
+    cameraZ:       { value:  3.5,  min: 1,  max: 15, step: 0.1,  label: "카메라 거리" },
+    targetYOffset: { value: -0.70, min: -3, max: 3,  step: 0.05, label: "바라보는 높이 보정" },
+    cameraTilt:    { value:  11,   min: 0,  max: 30, step: 1,    label: "내려다보는 각도 (°)" },
   });
 
   const { floorCamX, floorCamY, floorCamZ, floorTargetY } = useControls("바닥 카메라", {

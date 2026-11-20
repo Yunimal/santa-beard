@@ -73,7 +73,7 @@ export function BeardStrands({
 
   const { floorLenMul, floorThickMul } = useControls("바닥 수염", {
     floorLenMul:   { value: 1.5, min: 0.5, max: 4.0, step: 0.05, label: "길이 배율" },
-    floorThickMul: { value: 0.5, min: 0.1, max: 2.0, step: 0.05, label: "굵기 배율" },
+    floorThickMul: { value: 0.3, min: 0.1, max: 2.0, step: 0.05, label: "굵기 배율" },
   });
 
   const mat = useMemo(

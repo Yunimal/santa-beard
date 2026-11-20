@@ -16,15 +16,18 @@ function gaussRand(sigma: number): number {
   return sigma * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
 }
 
-export function generateFloorData(count = 2000): FloorStrandDatum[] {
+export function generateFloorData(
+  count = 2000,
+  sigma = 0.9,
+  peakHeight = 0.1,
+  hillWidth = 0.72,
+): FloorStrandDatum[] {
   const data: FloorStrandDatum[] = [];
-  const sigma = 0.9;
   for (let i = 0; i < count; i++) {
     const x  = gaussRand(sigma);
     const z  = gaussRand(sigma);
     const r2 = x * x + z * z;
-    // 가운데 볼록 언덕: Gaussian 높이 프로파일
-    const yOff = 0.1 * Math.exp(-r2 / 0.72) + Math.random() * 0.02;
+    const yOff = peakHeight * Math.exp(-r2 / hillWidth) + Math.random() * 0.02;
     data.push({
       curl:      Math.random(),
       thickness: Math.random(),
@@ -36,6 +39,3 @@ export function generateFloorData(count = 2000): FloorStrandDatum[] {
   }
   return data;
 }
-
-// 나중에 서버 데이터로 교체할 때 이 export를 바꾸면 됨
-export const FLOOR_DATA = generateFloorData(2000);

@@ -4,7 +4,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useControls } from "leva";
 import * as THREE from "three";
 import { buildFallingStrandGeo } from "./beardGeometry";
-import { FLOOR_DATA, type FloorStrandDatum } from "./floorData";
+import { generateFloorData, type FloorStrandDatum } from "./floorData";
 import { useGameStore } from "@/stores/gameStore";
 
 export const FLOOR_WORLD_Y = -2.2;
@@ -185,9 +185,11 @@ export function BeardFloor() {
   const phase              = useGameStore(s => s.phase);
   const setSelectedFloorPos = useGameStore(s => s.setSelectedFloorPos);
 
-  const { floorLenMul, floorThickMul } = useControls("바닥 수염", {
-    floorLenMul:   { value: 1.5, min: 0.5, max: 4.0, step: 0.05, label: "길이 배율" },
-    floorThickMul: { value: 0.5, min: 0.1, max: 2.0, step: 0.05, label: "굵기 배율" },
+  const { floorLenMul, floorThickMul, floorSpread, floorPeakH } = useControls("바닥 수염", {
+    floorLenMul:   { value: 1.5,  min: 0.5, max: 4.0,  step: 0.05,  label: "길이 배율" },
+    floorThickMul: { value: 0.3,  min: 0.1, max: 2.0,  step: 0.05,  label: "굵기 배율" },
+    floorSpread:   { value: 1.35, min: 0.3, max: 3.0,  step: 0.05,  label: "퍼지는 반경" },
+    floorPeakH:    { value: 0.06, min: 0,   max: 0.3,  step: 0.005, label: "더미 높이" },
   });
 
   const geos = useMemo(
@@ -222,9 +224,15 @@ export function BeardFloor() {
     selectedMat.emissiveIntensity = 1.1 + 0.55 * Math.sin(clock.getElapsedTime() * 1.4);
   });
 
-  // FLOOR_DATA → normal / dim / selected 분할 (최초 1회)
+  // leva 반경·높이 → 바닥 더미 데이터 (변경 시 재생성)
+  const floorData = useMemo(
+    () => generateFloorData(2000, floorSpread, floorPeakH, floorSpread * floorSpread * 0.89),
+    [floorSpread, floorPeakH],
+  );
+
+  // floorData → normal / dim / selected 분할
   const { normalBuckets, dimBuckets, selectedDatum, selectedGeoIdx, selectedWorldPos } = useMemo(() => {
-    const total    = FLOOR_DATA.length;
+    const total    = floorData.length;
     const dimCount = Math.floor(total * 0.1);
 
     const idx = Array.from({ length: total }, (_, i) => i);
@@ -235,14 +243,14 @@ export function BeardFloor() {
 
     const dimSet = new Set<number>(idx.slice(0, dimCount));
     const selIdx = idx[dimCount];
-    const sel    = FLOOR_DATA[selIdx];
+    const sel    = floorData[selIdx];
 
     const nBuckets: FloorStrandDatum[][] = Array.from({ length: NUM_BUCKETS }, () => []);
     const dBuckets: FloorStrandDatum[][] = Array.from({ length: NUM_BUCKETS }, () => []);
 
     for (let i = 0; i < total; i++) {
       if (i === selIdx) continue;
-      const d  = FLOOR_DATA[i];
+      const d  = floorData[i];
       const bi = Math.min(NUM_BUCKETS - 1, Math.floor(d.curl * NUM_BUCKETS));
       (dimSet.has(i) ? dBuckets : nBuckets)[bi].push(d);
     }
@@ -257,7 +265,7 @@ export function BeardFloor() {
       selectedGeoIdx:   selGeoIdx,
       selectedWorldPos: selWorldPos,
     };
-  }, []);
+  }, [floorData]);
 
   // floor 단계 진입 시 선택 위치를 store에 저장 → 카메라 넛지용
   useEffect(() => {
@@ -270,13 +278,12 @@ export function BeardFloor() {
   const dimMeshRefs     = useRef<Array<THREE.InstancedMesh | null>>(Array(NUM_BUCKETS).fill(null));
   const selectedMeshRef = useRef<THREE.InstancedMesh | null>(null);
 
-  // leva 배율 변경 시 기존 InstancedMesh에 새 지오메트리 교체 (selectedGeoIdx는 고정값)
+  // 지오메트리 or 선택 인덱스 변경 시 InstancedMesh 지오메트리 교체
   useEffect(() => {
     normalMeshRefs.current.forEach((mesh, i) => { if (mesh) mesh.geometry = geos[i]; });
     dimMeshRefs.current.forEach(   (mesh, i) => { if (mesh) mesh.geometry = geos[i]; });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     if (selectedMeshRef.current) selectedMeshRef.current.geometry = geos[selectedGeoIdx];
-  }, [geos]); // selectedGeoIdx는 [] deps useMemo라 불변 → dep 생략
+  }, [geos, selectedGeoIdx]);
 
   useEffect(() => {
     normalBuckets.forEach((bucket, bi) => {
