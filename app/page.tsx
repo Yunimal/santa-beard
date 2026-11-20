@@ -154,10 +154,15 @@ function ReplyBrightnessToast() {
   );
 }
 
-// ── 리셋 시 LetterOverlay 를 완전히 리마운트 ─────────────────────────────────
+// ── 리셋 시 LetterOverlay / WishReadOverlay 를 완전히 리마운트 ───────────────
 function LetterOverlayMounted() {
   const mountKey = useGameStore((s) => s.mountKey);
   return <LetterOverlay key={mountKey} />;
+}
+
+function WishReadOverlayMounted() {
+  const mountKey = useGameStore((s) => s.mountKey);
+  return <WishReadOverlay key={mountKey} />;
 }
 
 // ── 소원 제출 후 "수염 뽑아주세요" 힌트 ─────────────────────────────────────
@@ -502,7 +507,7 @@ export default function Home() {
       <FloorTapDebugDisplay />
       <PerfHUDDisplay />
       <LetterOverlayMounted />
-      <WishReadOverlay />
+      <WishReadOverlayMounted />
       <FinishOverlay />
       <PullHint />
       <StrandInfoCard />

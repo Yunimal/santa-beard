@@ -255,6 +255,7 @@ function FloorClickDetector({ worldPos, clickRadius }: {
 export function BeardFloor() {
   const phase               = useGameStore(s => s.phase);
   const strandDismissed     = useGameStore(s => s.strandDismissed);
+  const mountKey            = useGameStore(s => s.mountKey);
   const setSelectedFloorPos = useGameStore(s => s.setSelectedFloorPos);
 
   const { floorLenMul, floorThickMul, floorSpread, floorPeakH } = useControls("바닥 수염", {
@@ -385,7 +386,9 @@ export function BeardFloor() {
       selectedGeoIdx:   selGeoIdx,
       selectedWorldPos: selWorldPos,
     };
-  }, [floorData]);
+  // mountKey가 바뀔 때마다 새 회차의 선택 수염을 재추첨
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [floorData, mountKey]);
 
   useEffect(() => {
     if (phase === "floor") {
@@ -459,6 +462,15 @@ export function BeardFloor() {
     if (!strandDismissed) return;
     riseRef.current = { mode: "sniffling", progress: 0 };
   }, [strandDismissed]);
+
+  // 소원 또 빌기: candy cane, rise 애니메이션, 메시 소재 초기화
+  useEffect(() => {
+    if (mountKey === 0) return;
+    candyRef.current = { mode: "off", flashProg: 0 };
+    riseRef.current  = { mode: "idle", progress: 0 };
+    const mesh = selectedMeshRef.current;
+    if (mesh) (mesh as THREE.InstancedMesh).material = selectedMat;
+  }, [mountKey, selectedMat]);
 
   useEffect(() => {
     const d = selectedDatum;
