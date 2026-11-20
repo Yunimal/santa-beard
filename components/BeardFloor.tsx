@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { buildFallingStrandGeo } from "./beardGeometry";
 import { generateFloorData, type FloorStrandDatum } from "./floorData";
 import { useGameStore, type GamePhase } from "@/stores/gameStore";
+import { overlayStore } from "@/stores/overlayStore";
 import { pickRandomWish } from "./mockWishes";
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
@@ -198,23 +199,52 @@ function FloorClickDetector({ worldPos, clickRadius }: {
 
   useEffect(() => {
     const canvas = gl.domElement;
+    // pointerdown 시작 위치 추적 (터치 살짝 움직임 허용)
+    const tapRef = { x: 0, y: 0, active: false, pointerId: -1 };
 
     const onPointerDown = (e: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
       const cx = e.clientX - rect.left;
       const cy = e.clientY - rect.top;
+      const isTouch = e.pointerType === "touch";
+      const r = clickRadiusRef.current * (isTouch ? 1.5 : 1);
       const dx = cx - projRef.current.x;
       const dy = cy - projRef.current.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
-      const r = clickRadiusRef.current;
-      console.log(`바닥 클릭: 선택 수염과의 거리 ${dist.toFixed(1)}px, 반경 ${r}px`);
+
+      overlayStore.update({
+        floorTapInfo: `바닥 탭: 거리 ${dist.toFixed(1)}px / 반경 ${r.toFixed(1)}px / ${e.pointerType}`,
+      });
+
       if (dist <= r) {
+        tapRef.x = e.clientX;
+        tapRef.y = e.clientY;
+        tapRef.active = true;
+        tapRef.pointerId = e.pointerId;
+        // OrbitControls가 drag를 시작하지 않도록 (beardPicking.ts와 동일한 패턴)
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      } else {
+        tapRef.active = false;
+      }
+    };
+
+    // 10px 이내 움직임은 탭으로 인정
+    const onPointerUp = (e: PointerEvent) => {
+      if (!tapRef.active || e.pointerId !== tapRef.pointerId) return;
+      tapRef.active = false;
+      if (Math.hypot(e.clientX - tapRef.x, e.clientY - tapRef.y) <= 10) {
         useGameStore.getState().openSelectedWish(pickRandomWish());
       }
     };
 
-    canvas.addEventListener("pointerdown", onPointerDown);
-    return () => canvas.removeEventListener("pointerdown", onPointerDown);
+    // capture:true — OrbitControls(bubble phase)보다 먼저 실행되어 터치 drag 차단
+    canvas.addEventListener("pointerdown", onPointerDown, { capture: true });
+    canvas.addEventListener("pointerup", onPointerUp);
+    return () => {
+      canvas.removeEventListener("pointerdown", onPointerDown, { capture: true });
+      canvas.removeEventListener("pointerup", onPointerUp);
+    };
   }, [gl]);
 
   return null;

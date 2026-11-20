@@ -14,6 +14,7 @@ type OverlayState = {
   strandCount: number;
   showStats: boolean;
   lastPointerEvent: string;
+  floorTapInfo: string;
 };
 
 let _state: OverlayState = {
@@ -30,6 +31,7 @@ let _state: OverlayState = {
   strandCount: 0,
   showStats: true,
   lastPointerEvent: "",
+  floorTapInfo: "",
 };
 
 const _subs = new Set<() => void>();

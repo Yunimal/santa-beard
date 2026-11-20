@@ -91,6 +91,30 @@ function PerfHUDDisplay() {
   );
 }
 
+// ── 바닥 탭 디버그 표시 ───────────────────────────────────────────────────────
+function FloorTapDebugDisplay() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const { floorTapInfo } = overlayStore.get();
+      el.style.display = floorTapInfo ? "block" : "none";
+      el.textContent = floorTapInfo;
+    };
+    update();
+    return overlayStore.subscribe(update);
+  }, []);
+  return (
+    <div ref={ref} style={{
+      position: "fixed", top: 52, left: "50%", transform: "translateX(-50%)",
+      background: "rgba(0,0,0,0.6)", color: "#7fff7f",
+      padding: "4px 12px", borderRadius: 6, fontSize: 13,
+      fontFamily: "monospace", display: "none", zIndex: 1000, pointerEvents: "none",
+    }} />
+  );
+}
+
 // ── 답장 완료 밝기 토스트 ─────────────────────────────────────────────────────
 function ReplyBrightnessToast() {
   const phase = useGameStore((s) => s.phase);
@@ -446,6 +470,7 @@ export default function Home() {
       <DevPanel expression={expression} onSelect={setExpression} />
       <GrabDebugOverlay />
       <PullerHUDDisplay />
+      <FloorTapDebugDisplay />
       <PerfHUDDisplay />
       <LetterOverlayMounted />
       <WishReadOverlay />
