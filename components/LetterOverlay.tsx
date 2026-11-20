@@ -159,7 +159,9 @@ export function LetterOverlay() {
   const submitWish      = useGameStore((s) => s.submitWish);
 
   const [animState, setAnimState]       = useState<AnimState>("entering");
-  const [showContent, setShowContent]   = useState<"intro" | "writing">("intro");
+  const [showContent, setShowContent]   = useState<"intro" | "writing">(
+    () => useGameStore.getState().phase === "writing" ? "writing" : "intro"
+  );
   const [contentVisible, setContentVisible] = useState(true);
   const [text, setText] = useState("");
 

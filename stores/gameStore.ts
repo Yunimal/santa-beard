@@ -35,6 +35,7 @@ interface GameState {
   advanceToStrandLit: () => void;
   sendReply: () => void;
   advanceToFinish: () => void;
+  restartFromWriting: () => void;
 }
 
 export const useGameStore = create<GameState>((set) => ({
@@ -67,4 +68,12 @@ export const useGameStore = create<GameState>((set) => ({
   advanceToStrandLit: () => set({ phase: "strand_lit" }),
   sendReply:          () => set({ phase: "replied" }),
   advanceToFinish:    () => set({ phase: "finish" }),
+  restartFromWriting: () => set((s) => ({
+    phase: "writing",
+    wish: "",
+    selectedWish: null,
+    selectedFloorPos: null,
+    strandDismissed: false,
+    mountKey: s.mountKey + 1,
+  })),
 }));

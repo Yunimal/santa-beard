@@ -11,6 +11,7 @@ import { GrabDebugOverlay } from "@/components/GrabDebugOverlay";
 import { LetterOverlay } from "@/components/LetterOverlay";
 import { StrandInfoCard } from "@/components/StrandInfoCard";
 import { WishReadOverlay } from "@/components/WishReadOverlay";
+import { FinishOverlay } from "@/components/FinishOverlay";
 import { overlayStore } from "@/stores/overlayStore";
 import { useGameStore } from "@/stores/gameStore";
 
@@ -310,6 +311,25 @@ function CameraController({
       // 카메라 바닥 유지, orbit 비활성화
       nudgeRef.current.active = false;
       orb.enabled = false;
+    } else if (phase === "finish" && useGameStore.getState().strandDismissed) {
+      // 내려놓기로 마무리: 바닥에서 산타 쪽으로 카메라 복귀
+      clearFloorLimits(orb);
+      nudgeRef.current.active = false;
+      const tr = transRef.current;
+      tr.fromPos.copy(camera.position);
+      tr.fromTarget.copy(orb.target);
+      const aspect = size.width / size.height;
+      const responsiveZ = aspect >= 1 ? cameraZ : cameraZ / aspect;
+      const tiltRad = (cameraTilt * Math.PI) / 180;
+      const targetY = santaY + targetYOffset;
+      const camY = targetY + cameraYOffset + responsiveZ * Math.sin(tiltRad);
+      const camZ = responsiveZ * Math.cos(tiltRad);
+      tr.toPos.set(0, camY, camZ);
+      tr.toTarget.set(0, targetY, 0);
+      tr.t = 0;
+      tr.dest = "santa";
+      tr.active = true;
+      orb.enabled = false;
     } else {
       clearFloorLimits(orb);
       nudgeRef.current.active = false;
@@ -436,6 +456,15 @@ export default function Home() {
     return () => { clearTimeout(t1); clearTimeout(t2); };
   }, [phase]);
 
+  // "finish" (내려놓기로 왔을 때): 산타 살짝 시무룩
+  useEffect(() => {
+    if (phase !== "finish") return;
+    if (!useGameStore.getState().strandDismissed) return;
+    setExpression("pull1");
+    const t = setTimeout(() => setExpression("idle"), 2500);
+    return () => clearTimeout(t);
+  }, [phase]);
+
   useEffect(() => {
     return overlayStore.subscribe(() => {
       // "replied" 중에는 happy 표정 보호
@@ -474,6 +503,7 @@ export default function Home() {
       <PerfHUDDisplay />
       <LetterOverlayMounted />
       <WishReadOverlay />
+      <FinishOverlay />
       <PullHint />
       <StrandInfoCard />
       <ReplyBrightnessToast />
