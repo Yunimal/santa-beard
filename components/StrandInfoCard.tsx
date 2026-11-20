@@ -53,7 +53,7 @@ function CardContent() {
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "flex-end",
-        paddingBottom: "12%",
+        paddingBottom: "5%",
         cursor: "pointer",
         WebkitTapHighlightColor: "transparent",
         opacity,
@@ -61,36 +61,36 @@ function CardContent() {
         pointerEvents: opacity === 0 ? "none" : "auto",
       }}
     >
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
-        <div
-          style={{
-            background: "#fdf8ef",
-            padding: "18px 32px",
-            borderRadius: 14,
-            textAlign: "center",
-            fontFamily: "var(--font-letter), 'Gaegu', cursive",
-            boxShadow:
-              "0 4px 24px rgba(0,0,0,0.11), 0 1px 4px rgba(0,0,0,0.06), inset 0 1px 0 rgba(255,255,255,0.8)",
-          }}
-        >
-          <div style={{ fontSize: 15, color: "#7a6a55", marginBottom: 8, lineHeight: 1.5 }}>
-            당신은 산타의{" "}
-            <strong style={{ color: "#5a3e2b", fontSize: 18 }}>
-              {pullNumber.toLocaleString()}
-            </strong>
-            번째 수염을 뽑았습니다
-          </div>
-          <div style={{ fontSize: 13, color: "#a08060", lineHeight: 1.9 }}>
-            <div>{thickLabel}</div>
-            <div>{curlLabel}</div>
-          </div>
+      <div
+        style={{
+          background: "#fdf8ef",
+          padding: "18px 32px 14px",
+          borderRadius: 14,
+          textAlign: "center",
+          fontFamily: "var(--font-letter), 'Gaegu', cursive",
+          maxWidth: "min(88vw, 360px)",
+          boxShadow:
+            "0 4px 24px rgba(0,0,0,0.11), 0 1px 4px rgba(0,0,0,0.06), inset 0 1px 0 rgba(255,255,255,0.8)",
+        }}
+      >
+        <div style={{ fontSize: 15, color: "#7a6a55", marginBottom: 8, lineHeight: 1.5 }}>
+          당신은 산타의{" "}
+          <span style={{ color: "#5a3e2b", fontSize: 18, fontWeight: 400, fontFamily: "inherit" }}>
+            {pullNumber.toLocaleString()}
+          </span>
+          번째 수염을 뽑았습니다
+        </div>
+        <div style={{ fontSize: 13, color: "#a08060", lineHeight: 1.9 }}>
+          <div>{thickLabel}</div>
+          <div>{curlLabel}</div>
         </div>
         <div
           style={{
             fontSize: 12,
-            color: "rgba(90,62,43,0.5)",
+            color: "rgba(90,62,43,0.65)",
             letterSpacing: "0.08em",
             fontFamily: "var(--font-letter), 'Gaegu', cursive",
+            marginTop: 12,
           }}
         >
           탭해서 계속

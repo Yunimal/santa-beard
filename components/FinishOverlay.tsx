@@ -143,16 +143,6 @@ export function FinishOverlay() {
 
   if (phase !== "finish") return null;
 
-  // 굵기·곱슬 레이블 (StrandInfoCard와 동일 로직)
-  const thickPct   = strandThickness > 0.5
-    ? Math.max(1, Math.round((1 - strandThickness) * 100))
-    : Math.max(1, Math.round(strandThickness * 100));
-  const thickLabel = strandThickness > 0.5 ? `굵기 상위 ${thickPct}%` : `굵기 하위 ${thickPct}%`;
-
-  const curlPct   = strandCurl > 0.5
-    ? Math.max(1, Math.round((1 - strandCurl) * 100))
-    : Math.max(1, Math.round(strandCurl * 100));
-  const curlLabel = strandCurl > 0.5 ? `곱슬거림 상위 ${curlPct}%` : `곱슬거림 하위 ${curlPct}%`;
 
   const speechText = strandDismissed
     ? "...내 수염만 가져가고?"
@@ -200,26 +190,14 @@ export function FinishOverlay() {
             <MiniStrand thickness={strandThickness} curl={strandCurl} />
           </div>
 
-          {/* 수염 번호·굵기·곱슬 */}
+          {/* 수염 번호 */}
           <div style={{ textAlign: "center", marginBottom: 14 }}>
             <div style={{ fontSize: 15, color: "#5a3e2b", lineHeight: 1.5 }}>
               산타의{" "}
-              <strong style={{ fontSize: 20, color: "#3d2b1f" }}>
+              <span style={{ fontSize: 20, color: "#3d2b1f", fontWeight: 400, fontFamily: "inherit" }}>
                 {pullNumber.toLocaleString()}
-              </strong>
+              </span>
               번째 수염
-            </div>
-            <div
-              style={{
-                fontSize: 12,
-                color: "#a08060",
-                lineHeight: 1.9,
-                marginTop: 4,
-                fontFamily: "var(--font-geist-sans), sans-serif",
-              }}
-            >
-              <div>{thickLabel}</div>
-              <div>{curlLabel}</div>
             </div>
           </div>
 
@@ -313,16 +291,18 @@ export function FinishOverlay() {
       <button
         onClick={restartFromWriting}
         style={{
-          marginTop: 18,
-          background: "none",
+          marginTop: 14,
+          padding: "13px 44px",
+          borderRadius: 24,
           border: "none",
-          fontSize: 13,
-          color: "rgba(90,62,43,0.45)",
-          cursor: "pointer",
-          textDecoration: "underline",
-          textDecorationColor: "rgba(90,62,43,0.25)",
+          background: "#3d2b1f",
+          color: "#fff",
+          fontSize: 16,
+          fontWeight: 600,
           fontFamily: "var(--font-letter), 'Gaegu', cursive",
+          cursor: "pointer",
           touchAction: "manipulation",
+          boxShadow: "0 3px 12px rgba(61,43,31,0.3)",
         }}
       >
         소원을 또 빌기

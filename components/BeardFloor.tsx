@@ -11,24 +11,6 @@ import { pickRandomWish } from "./mockWishes";
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 
-function makeCandyCaneTexture(): THREE.CanvasTexture {
-  const W = 2, H = 32;
-  const canvas = document.createElement("canvas");
-  canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext("2d")!;
-  const bands = 8;
-  const bH = H / bands;
-  for (let i = 0; i < bands; i++) {
-    ctx.fillStyle = i % 2 === 0 ? "#cc1111" : "#11aa11";
-    ctx.fillRect(0, i * bH, W, bH);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace  = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 2.5);
-  return tex;
-}
 
 export const FLOOR_WORLD_Y = -2.2;
 
@@ -317,21 +299,19 @@ export function BeardFloor() {
 
   useEffect(() => () => { normalMat.dispose(); dimMat.dispose(); selectedMat.dispose(); }, [normalMat, dimMat, selectedMat]);
 
-  // 캔디케인 소재 (strand_lit/replied 에서 활성화)
+  // 답장 수염 단색 소재 (strand_lit/replied 에서 활성화)
   const candyData = useMemo(() => {
-    const tex = makeCandyCaneTexture();
     const mat = new THREE.MeshPhysicalMaterial({
       roughness: 0.2, metalness: 0,
       clearcoat: 0.9, clearcoatRoughness: 0.1,
-      map: tex,
-      emissive: new THREE.Color("#ffffff"),
-      emissiveMap: tex,
+      color: "#cc1111",
+      emissive: new THREE.Color("#cc1111"),
       emissiveIntensity: 5.0,
       toneMapped: false,
     });
-    return { mat, tex };
+    return { mat };
   }, []);
-  useEffect(() => () => { candyData.mat.dispose(); candyData.tex.dispose(); }, [candyData]);
+  useEffect(() => () => { candyData.mat.dispose(); }, [candyData]);
 
   type CandyMode = "off" | "flash" | "steady";
   const candyRef = useRef<{ mode: CandyMode; flashProg: number }>({ mode: "off", flashProg: 0 });
@@ -450,9 +430,12 @@ export function BeardFloor() {
     }
   }, [phase]);
 
-  // strand_lit: 캔디케인 소재로 교체 + 반짝임 시작
+  // strand_lit: 캔디케인 소재로 교체 + 반짝임 시작 (빨강/초록 50% 확률)
   useEffect(() => {
     if (phase !== "strand_lit") return;
+    const col = Math.random() < 0.5 ? "#cc1111" : "#11aa11";
+    candyData.mat.color.set(col);
+    candyData.mat.emissive.set(col);
     candyRef.current = { mode: "flash", flashProg: 0 };
     const mesh = selectedMeshRef.current;
     if (mesh) (mesh as THREE.InstancedMesh).material = candyData.mat;

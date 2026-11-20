@@ -1,7 +1,7 @@
 "use client";
-import React, { Suspense, useState, useEffect, useRef } from "react";
+import React, { Suspense, useState, useEffect, useRef, useMemo } from "react";
 import { Canvas, useThree, useFrame } from "@react-three/fiber";
-import { OrbitControls, Environment, ContactShadows } from "@react-three/drei";
+import { OrbitControls, Environment } from "@react-three/drei";
 import { useControls, button } from "leva";
 import * as THREE from "three";
 import { Santa, Expression } from "@/components/Santa";
@@ -12,10 +12,41 @@ import { LetterOverlay } from "@/components/LetterOverlay";
 import { StrandInfoCard } from "@/components/StrandInfoCard";
 import { WishReadOverlay } from "@/components/WishReadOverlay";
 import { FinishOverlay } from "@/components/FinishOverlay";
+import { HudStrand } from "@/components/HudStrand";
 import { overlayStore } from "@/stores/overlayStore";
 import { useGameStore } from "@/stores/gameStore";
 
 const easeInOut = (t: number) => t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+
+function BlobShadow() {
+  const texture = useMemo(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 256; canvas.height = 256;
+    const ctx = canvas.getContext("2d")!;
+    const grad = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+    grad.addColorStop(0,   "rgba(0,0,0,0.42)");
+    grad.addColorStop(0.4, "rgba(0,0,0,0.18)");
+    grad.addColorStop(0.75,"rgba(0,0,0,0.05)");
+    grad.addColorStop(1,   "rgba(0,0,0,0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+    return new THREE.CanvasTexture(canvas);
+  }, []);
+  useEffect(() => () => texture.dispose(), [texture]);
+
+  return (
+    <mesh position={[0, -2.195, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={[5, 5]} />
+      <meshBasicMaterial
+        map={texture}
+        transparent
+        depthWrite={false}
+        polygonOffset
+        polygonOffsetFactor={-1}
+      />
+    </mesh>
+  );
+}
 
 function applyFloorLimits(orb: THREE.EventDispatcher & Record<string, unknown>) {
   orb.minPolarAngle  = Math.PI / 6;
@@ -185,25 +216,23 @@ function PullHint() {
     <div
       style={{
         position: "fixed",
-        top: 28,
-        left: "50%",
-        transform: "translateX(-50%)",
+        inset: 0,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
         zIndex: 500,
         pointerEvents: "none",
         transition: "opacity 0.4s",
         opacity: state === "visible" ? 1 : 0,
-        whiteSpace: "nowrap",
       }}
     >
       <div
         style={{
-          background: "rgba(255,255,255,0.88)",
-          padding: "10px 22px",
-          borderRadius: 20,
-          fontSize: 14,
-          fontFamily: "inherit",
-          color: "#555",
-          boxShadow: "0 2px 14px rgba(0,0,0,0.1)",
+          fontSize: 16,
+          fontFamily: "var(--font-letter), 'Gaegu', cursive",
+          color: "#5a3e2b",
+          textShadow: "0 1px 10px rgba(255,251,234,0.95), 0 0 20px rgba(255,251,234,0.8)",
+          letterSpacing: "0.02em",
         }}
       >
         이제 산타 수염을 하나 뽑아주세요
@@ -524,13 +553,7 @@ export default function Home() {
             />
           {/* </Float> */}
           <BeardFloor />
-          <ContactShadows
-            position={[0, -2.2, 0]}
-            opacity={0.35}
-            scale={6}
-            blur={2.5}
-            far={3}
-          />
+          <BlobShadow />
         </Suspense>
         <CameraController
           santaY={santaY}
@@ -545,6 +568,7 @@ export default function Home() {
           floorTargetY={floorTargetY}
           cameraCmd={cameraCmd}
         />
+        <HudStrand />
       </Canvas>
     </div>
   );

@@ -75,8 +75,8 @@ function WritingContent({
     <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
       <p
         style={{
-          fontSize: 15,
-          color: "#7a5c3f",
+          fontSize: 17,
+          color: "#3d2b1f",
           margin: "0 0 16px",
           lineHeight: 1.6,
           fontFamily: "inherit",
@@ -87,14 +87,15 @@ function WritingContent({
       </p>
 
       {/* 편지지 위에 바로 쓰는 느낌 */}
-      <textarea
+      <input
+        type="text"
         value={text}
         onChange={(e) => onChange(e.target.value.slice(0, MAX))}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (!empty) onSend(); } }}
         placeholder="소원을 적어주세요"
-        rows={3}
         style={{
+          display: "block",
           width: "100%",
-          resize: "none",
           border: "none",
           borderBottom: "1.5px solid rgba(165,140,100,0.35)",
           background: "transparent",

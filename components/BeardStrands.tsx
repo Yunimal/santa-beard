@@ -88,6 +88,17 @@ export function BeardStrands({
     [],
   );
 
+  // 프록시 전용 소재 (floating 페이드 아웃용, transparent 지원)
+  const proxyMat = useMemo(
+    () => new THREE.MeshPhysicalMaterial({
+      color: "#f4efe6", roughness: 0.4, metalness: 0,
+      clearcoat: 0.4, clearcoatRoughness: 0.3,
+      transparent: true, opacity: 1,
+    }),
+    [],
+  );
+  useEffect(() => () => proxyMat.dispose(), [proxyMat]);
+
   // ── 프록시 애니메이션 refs ────────────────────────────────────────────────
   const proxyMeshRef    = useRef<THREE.Mesh>(null);
   const proxyPhaseRef   = useRef<"hidden" | "grabbing" | "releasing" | "popping" | "floating" | "dropping">("hidden");
@@ -129,6 +140,8 @@ export function BeardStrands({
 
   // glow sprite ref
   const glowRef = useRef<THREE.Sprite>(null);
+
+  const proxyOpacityRef = useRef(1.0);
 
   const tmpV3  = useMemo(() => new THREE.Vector3(), []);
   const tmpV3b = useMemo(() => new THREE.Vector3(), []);
@@ -185,6 +198,8 @@ export function BeardStrands({
   const gamePhase = useGameStore(s => s.phase);
   useEffect(() => {
     if (gamePhase === "floor" && proxyPhaseRef.current === "floating") {
+      proxyOpacityRef.current = 1.0;
+      proxyMat.opacity = 1.0;
       dropPosRef.current.copy(floatTargetRef.current);
       dropVelRef.current.set((Math.random() - 0.5) * 0.3, 0.1, (Math.random() - 0.5) * 0.3);
       dropBouncedRef.current = false;
@@ -243,6 +258,8 @@ export function BeardStrands({
           fallingGeoRef.current = newGeo;
           if (proxyMeshRef.current) proxyMeshRef.current.geometry = newGeo;
           popBounced.current = false;
+          proxyOpacityRef.current = 1.0;
+          proxyMat.opacity = 1.0;
           useGameStore.getState().setStrandProps(thickness, curl);
 
           floatProgressRef.current = 0;
@@ -331,6 +348,8 @@ export function BeardStrands({
     proxyPhaseRef.current = "hidden";
     popBounced.current = false;
     floatProgressRef.current = 0;
+    proxyOpacityRef.current = 1.0;
+    proxyMat.opacity = 1.0;
     if (glowRef.current) glowRef.current.visible = false;
     if (proxyMeshRef.current) {
       proxyMeshRef.current.visible = false;
@@ -422,6 +441,22 @@ export function BeardStrands({
 
     if (phase === "hidden") {
       if (mesh.visible) mesh.visible = false;
+      return;
+    }
+
+    // floating: HUD가 대신 표시, 3D 프록시 페이드 아웃
+    if (phase === "floating") {
+      if (proxyOpacityRef.current > 0) {
+        proxyOpacityRef.current = Math.max(0, proxyOpacityRef.current - delta / 0.3);
+        proxyMat.opacity = proxyOpacityRef.current;
+        if (glowRef.current) {
+          (glowRef.current.material as THREE.SpriteMaterial).opacity = proxyOpacityRef.current * 0.75;
+        }
+        if (proxyOpacityRef.current <= 0 && mesh.visible) {
+          mesh.visible = false;
+          if (glowRef.current) glowRef.current.visible = false;
+        }
+      }
       return;
     }
 
@@ -531,24 +566,6 @@ export function BeardStrands({
         }
       }
 
-    } else if (phase === "floating") {
-      // 카메라 앞에서 천천히 돌며 둥둥 떠 있음
-      floatAngleRef.current += 0.8 * delta;
-      tmpEuler.set(0.3, floatAngleRef.current, 0, "YXZ");
-      tmpQ.setFromEuler(tmpEuler);
-      floatCurrentQuat.current.copy(tmpQ);
-
-      const bobY = 0.025 * Math.sin(clock.getElapsedTime() * 1.3);
-      tmpV3b.copy(floatTargetRef.current).setY(floatTargetRef.current.y + bobY);
-      mesh.matrix.compose(tmpV3b, tmpQ, tmpS.set(1.5, 1.5, 1.5));
-
-      // 글로우 위치 + 맥박
-      if (glowRef.current) {
-        glowRef.current.position.copy(tmpV3b);
-        const pulse = 0.4 + 0.15 * Math.sin(clock.getElapsedTime() * 2.1);
-        glowRef.current.scale.setScalar(pulse);
-      }
-
     } else if (phase === "dropping") {
       // 탭 후 바닥으로 낙하
       dropTimerRef.current += delta;
@@ -614,7 +631,7 @@ export function BeardStrands({
       <instancedMesh ref={midRef}   args={[strandGeoMid,   mat, MAX_INST]} raycast={() => null} />
       <instancedMesh ref={outerRef} args={[strandGeoOuter, mat, MAX_INST]} raycast={() => null} />
       <instancedMesh ref={debugRef} args={[debugGeo, debugMat, Math.max(1, MAX_INST)]} />
-      <mesh ref={proxyMeshRef} geometry={strandGeoOuter} material={mat} visible={false} matrixAutoUpdate={false} />
+      <mesh ref={proxyMeshRef} geometry={strandGeoOuter} material={proxyMat} visible={false} matrixAutoUpdate={false} />
       <sprite ref={glowRef} visible={false} scale={[0.4, 0.4, 0.4]}>
         <spriteMaterial map={glowTexture} transparent blending={THREE.AdditiveBlending} depthWrite={false} opacity={0.75} />
       </sprite>
