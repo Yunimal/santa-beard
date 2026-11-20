@@ -9,6 +9,7 @@ import { sampleBeardSurface, buildStrandData } from "./beardSampling";
 import { useBeardPicking } from "./beardPicking";
 import { BeardStrands } from "./BeardStrands";
 import { overlayStore } from "@/stores/overlayStore";
+import { useGameStore } from "@/stores/gameStore";
 
 export type { StrandData } from "./beardSampling";
 
@@ -72,12 +73,16 @@ export function SantaBeard({
   );
 
   const outerRef = useRef<THREE.InstancedMesh>(null);
+  const markPulled = useGameStore((s) => s.markPulled);
 
   const [internalPulledIds, setInternalPulledIds] = useState<number[]>([]);
   const { startGrab, isIdle } = useBeardPuller({
     strandData,
     shuffleOrder,
-    onPulled: (id) => setInternalPulledIds((prev) => [...prev, id]),
+    onPulled: (id) => {
+      setInternalPulledIds((prev) => [...prev, id]);
+      markPulled();
+    },
     meshRef: outerRef,
   });
 

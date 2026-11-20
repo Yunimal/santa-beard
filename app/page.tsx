@@ -2,11 +2,15 @@
 import { Suspense, useState, useEffect, useRef } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { OrbitControls, Environment, ContactShadows } from "@react-three/drei";
-import { useControls } from "leva";
+import { useControls, button } from "leva";
 import { Santa, Expression } from "@/components/Santa";
 import { DevPanel } from "@/components/DevPanel";
 import { GrabDebugOverlay } from "@/components/GrabDebugOverlay";
+import { LetterOverlay } from "@/components/LetterOverlay";
+import { PullNotification } from "@/components/PullNotification";
+import { StrandInfoCard } from "@/components/StrandInfoCard";
 import { overlayStore } from "@/stores/overlayStore";
+import { useGameStore } from "@/stores/gameStore";
 
 
 // ── Canvas 밖 HUD: 당기기 상태 ───────────────────────────────────────────────
@@ -63,6 +67,59 @@ function PerfHUDDisplay() {
   );
 }
 
+// ── 리셋 시 LetterOverlay 를 완전히 리마운트 ─────────────────────────────────
+function LetterOverlayMounted() {
+  const mountKey = useGameStore((s) => s.mountKey);
+  return <LetterOverlay key={mountKey} />;
+}
+
+// ── 소원 제출 후 "수염 뽑아주세요" 힌트 ─────────────────────────────────────
+function PullHint() {
+  const phase = useGameStore((s) => s.phase);
+  type HintState = "hidden" | "visible" | "fading";
+  const [state, setState] = useState<HintState>("hidden");
+
+  useEffect(() => {
+    if (phase !== "sent") return;
+    setState("visible");
+    const t1 = setTimeout(() => setState("fading"), 2200);
+    const t2 = setTimeout(() => setState("hidden"), 2600);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [phase]);
+
+  if (state === "hidden") return null;
+
+  return (
+    <div
+      style={{
+        position: "fixed",
+        top: 28,
+        left: "50%",
+        transform: "translateX(-50%)",
+        zIndex: 500,
+        pointerEvents: "none",
+        transition: "opacity 0.4s",
+        opacity: state === "visible" ? 1 : 0,
+        whiteSpace: "nowrap",
+      }}
+    >
+      <div
+        style={{
+          background: "rgba(255,255,255,0.88)",
+          padding: "10px 22px",
+          borderRadius: 20,
+          fontSize: 14,
+          fontFamily: "inherit",
+          color: "#555",
+          boxShadow: "0 2px 14px rgba(0,0,0,0.1)",
+        }}
+      >
+        이제 산타 수염을 하나 뽑아주세요
+      </div>
+    </div>
+  );
+}
+
 // ── 카메라 컨트롤러 (Canvas 안에서만 useThree 사용 가능) ───────────────────
 function CameraController({
   santaY,
@@ -109,6 +166,10 @@ export default function Home() {
   const [expression, setExpression] = useState<Expression>("idle");
   const [paintMode, setPaintMode]   = useState(false);
 
+  useControls("개발", {
+    "처음부터 다시": button(() => useGameStore.getState().reset()),
+  });
+
   const { pull2Threshold } = useControls("산타 반응", {
     pull2Threshold: { value: 0.6, min: 0, max: 1, step: 0.01, label: "pull2 기준값" },
   });
@@ -141,6 +202,10 @@ export default function Home() {
       <GrabDebugOverlay />
       <PullerHUDDisplay />
       <PerfHUDDisplay />
+      <LetterOverlayMounted />
+      <PullHint />
+      <PullNotification />
+      <StrandInfoCard />
       <Canvas camera={{ position: [0, 0.5, 5] }}>
         <Environment preset="studio" />
         <Suspense fallback={null}>

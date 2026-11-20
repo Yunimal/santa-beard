@@ -33,3 +33,28 @@ body {
 canvas {
   touch-action: none;
 }
+
+/* 편지 둥둥 */
+@keyframes letterFloat {
+  0%, 100% { transform: translateY(0px) rotate(-0.3deg); }
+  50%       { transform: translateY(-11px) rotate(0.3deg); }
+}
+
+/* 편지 흔들림 (수염 먼저 터치) */
+@keyframes letterShake {
+  0%, 100% { transform: translateX(0) rotate(0); }
+  15%       { transform: translateX(-8px) rotate(-1.2deg); }
+  30%       { transform: translateX(8px)  rotate(1.2deg); }
+  45%       { transform: translateX(-6px) rotate(-0.6deg); }
+  60%       { transform: translateX(6px)  rotate(0.6deg); }
+  75%       { transform: translateX(-3px); }
+  90%       { transform: translateX(3px); }
+}
+
+/* 편지 보내기: 접힘 → 사라짐 */
+@keyframes letterSend {
+  0%   { transform: scale(1);                               opacity: 1; }
+  28%  { transform: scaleY(0.07) scaleX(0.88);              opacity: 1; }
+  60%  { transform: translateY(-55px) scale(0.1);           opacity: 0.5; }
+  100% { transform: translateY(-160px) scale(0);            opacity: 0; }
+}

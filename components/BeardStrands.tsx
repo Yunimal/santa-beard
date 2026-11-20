@@ -4,8 +4,9 @@ import { useFrame } from "@react-three/fiber";
 import { useControls, folder } from "leva";
 import * as THREE from "three";
 import type { StrandData } from "./beardSampling";
-import { buildStrandGeo, buildTaperedTube } from "./beardGeometry";
+import { buildStrandGeo, buildTaperedTube, buildFallingStrandGeo } from "./beardGeometry";
 import { overlayStore } from "@/stores/overlayStore";
+import { useGameStore } from "@/stores/gameStore";
 
 const MOUTH_Y   = 0.24;
 const MOUTH_CR  = 0.0147;
@@ -102,11 +103,26 @@ export function BeardStrands({
   const popTimer        = useRef(0.0);
 
   const tmpV3  = useMemo(() => new THREE.Vector3(), []);
-  const tmpV3b = useMemo(() => new THREE.Vector3(), []);  // origTip 계산용
-  const tmpV3c = useMemo(() => new THREE.Vector3(), []);  // newTip 계산용
+  const tmpV3b = useMemo(() => new THREE.Vector3(), []);
+  const tmpV3c = useMemo(() => new THREE.Vector3(), []);
   const tmpQ   = useMemo(() => new THREE.Quaternion(), []);
   const tmpS   = useMemo(() => new THREE.Vector3(), []);
   const UP     = useMemo(() => new THREE.Vector3(0, 1, 0), []);
+
+  // 낙하 → 착지 연출
+  const fallingGeoRef  = useRef<THREE.BufferGeometry | null>(null);
+  const popBounced     = useRef(false);
+  const floorLocalYRef = useRef(-0.25);
+  const invParentMat   = useMemo(() => new THREE.Matrix4(), []);
+  const floorPoint     = useMemo(() => new THREE.Vector3(), []);
+
+  interface FallenStrand {
+    id: number;
+    position: THREE.Vector3;
+    quaternion: THREE.Quaternion;
+    geo: THREE.BufferGeometry;
+  }
+  const [fallenStrands, setFallenStrands] = useState<FallenStrand[]>([]);
 
   // leva → ref (subscription closure에서 접근)
   const tipFollowRef = useRef(tipFollowRatio);
@@ -158,6 +174,15 @@ export function BeardStrands({
           proxySYVel.current = 0;
           releaseTimer.current = 0;
         } else if (st.pullEndReason === "popped") {
+          // 가닥 모양 랜덤 생성 (서버 연결 전 로컬 랜덤)
+          const thickness = Math.random();
+          const curl      = Math.random();
+          const newGeo    = buildFallingStrandGeo(thickness, curl);
+          fallingGeoRef.current = newGeo;
+          if (proxyMeshRef.current) proxyMeshRef.current.geometry = newGeo;
+          popBounced.current = false;
+          useGameStore.getState().setStrandProps(thickness, curl);
+
           proxyPhaseRef.current = "popping";
           popWorldPos.current.copy(proxyOrigPos.current);
           popVel.current
@@ -235,6 +260,19 @@ export function BeardStrands({
 
   useEffect(() => { outerMatsRef.current = outerMats; }, [outerMats]);
 
+  // 리셋 시 낙하 연출 초기화
+  const mountKey = useGameStore((s) => s.mountKey);
+  useEffect(() => {
+    setFallenStrands(prev => { prev.forEach(s => s.geo.dispose()); return []; });
+    if (fallingGeoRef.current) { fallingGeoRef.current.dispose(); fallingGeoRef.current = null; }
+    proxyPhaseRef.current = "hidden";
+    popBounced.current = false;
+    if (proxyMeshRef.current) {
+      proxyMeshRef.current.visible = false;
+      proxyMeshRef.current.geometry = strandGeoOuter;
+    }
+  }, [mountKey, strandGeoOuter]);
+
   // ── InstancedMesh 업데이트 ────────────────────────────────────────────────
   const innerRef = useRef<THREE.InstancedMesh>(null);
   const midRef   = useRef<THREE.InstancedMesh>(null);
@@ -310,6 +348,13 @@ export function BeardStrands({
     if (!mesh) return;
     const phase = proxyPhaseRef.current;
 
+    // 바닥 Y (월드 y=-2.2 → 부모 로컬 좌표 변환)
+    if (mesh.parent) {
+      invParentMat.copy(mesh.parent.matrixWorld).invert();
+      floorPoint.set(0, -2.2, 0).applyMatrix4(invParentMat);
+      floorLocalYRef.current = floorPoint.y;
+    }
+
     if (phase === "hidden") {
       if (mesh.visible) mesh.visible = false;
       return;
@@ -375,21 +420,47 @@ export function BeardStrands({
 
     } else if (phase === "popping") {
       popTimer.current += delta;
-      popVel.current.y -= 1.5 * delta;  // GLB 로컬 단위 중력 (≈ scale=3 보정)
-      popWorldPos.current.addScaledVector(popVel.current, delta);
-      popAngle.current += 7.0 * delta;
+
+      // 회전 먼저 계산 (착지 시 최종 회전값 저장 위해)
+      popAngle.current += (popBounced.current ? 2.0 : 7.0) * delta;
       tmpQ.setFromAxisAngle(popAxis.current, popAngle.current).multiply(popBaseQuat.current);
 
-      const lifespan    = 1.2;
-      const scaleFactor = popTimer.current > 0.4
-        ? Math.max(0, 1 - (popTimer.current - 0.4) / (lifespan - 0.4))
-        : 1;
-      mesh.matrix.compose(
-        popWorldPos.current, tmpQ,
-        tmpS.set(proxyOrigSX.current * scaleFactor, proxyOrigSY.current * scaleFactor, proxyOrigSZ.current * scaleFactor),
-      );
+      // 중력
+      popVel.current.y -= 2.5 * delta;
 
-      if (popTimer.current >= lifespan) {
+      const floorY = floorLocalYRef.current;
+
+      if (!popBounced.current && popWorldPos.current.y + popVel.current.y * delta <= floorY) {
+        // 1차 바닥 충돌 — 작은 바운스
+        popWorldPos.current.y = floorY;
+        popVel.current.set(
+          popVel.current.x * 0.25,
+          Math.abs(popVel.current.y) * 0.3,
+          popVel.current.z * 0.25,
+        );
+        popBounced.current = true;
+      } else if (popBounced.current && popWorldPos.current.y + popVel.current.y * delta <= floorY) {
+        // 완전 착지 — fallenStrands에 추가 후 프록시 숨김
+        popWorldPos.current.y = floorY;
+        setFallenStrands(prev => [...prev, {
+          id: Date.now(),
+          position: popWorldPos.current.clone(),
+          quaternion: tmpQ.clone(),
+          geo: fallingGeoRef.current ?? strandGeoOuter,
+        }]);
+        useGameStore.getState().triggerLanding();
+        proxyPhaseRef.current = "hidden";
+        mesh.visible = false;
+        setGrabStrandId(-1);
+        return;
+      } else {
+        popWorldPos.current.addScaledVector(popVel.current, delta);
+      }
+
+      mesh.matrix.compose(popWorldPos.current, tmpQ, tmpS.set(1, 1, 1));
+
+      // 안전장치: 8초 이상 경과 시 강제 종료
+      if (popTimer.current > 8.0) {
         proxyPhaseRef.current = "hidden";
         mesh.visible = false;
         setGrabStrandId(-1);
@@ -418,6 +489,9 @@ export function BeardStrands({
       <instancedMesh ref={outerRef} args={[strandGeoOuter, mat, MAX_INST]} raycast={() => null} />
       <instancedMesh ref={debugRef} args={[debugGeo, debugMat, Math.max(1, MAX_INST)]} />
       <mesh ref={proxyMeshRef} geometry={strandGeoOuter} material={mat} visible={false} matrixAutoUpdate={false} />
+      {fallenStrands.map(s => (
+        <mesh key={s.id} geometry={s.geo} material={mat} position={s.position} quaternion={s.quaternion} />
+      ))}
 
       {mustScale > 0 && (
         <group position={[faceX, mustY, MUST_Z]} scale={mustScale}>

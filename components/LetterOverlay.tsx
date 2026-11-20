@@ -1,0 +1,287 @@
+"use client";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { useGameStore } from "@/stores/gameStore";
+
+type AnimState = "entering" | "floating" | "shaking" | "sending" | "gone";
+
+// ── 편지지 가로 줄 ─────────────────────────────────────────────────────────────
+function PaperLines({ lineHeight }: { lineHeight: number }) {
+  return (
+    <div
+      aria-hidden
+      style={{
+        position: "absolute",
+        inset: 0,
+        borderRadius: "inherit",
+        overflow: "hidden",
+        pointerEvents: "none",
+        backgroundImage: `repeating-linear-gradient(
+          transparent,
+          transparent ${lineHeight - 1}px,
+          rgba(165,140,100,0.18) ${lineHeight - 1}px,
+          rgba(165,140,100,0.18) ${lineHeight}px
+        )`,
+        backgroundPosition: `0 ${lineHeight * 2}px`,
+      }}
+    />
+  );
+}
+
+// ── 입장 편지 내용 ────────────────────────────────────────────────────────────
+function IntroContent() {
+  return (
+    <div style={{ textAlign: "center", padding: "4px 0 8px" }}>
+      <p
+        style={{
+          fontSize: 22,
+          lineHeight: 1.75,
+          color: "#3d2b1f",
+          margin: "0 0 20px",
+          whiteSpace: "pre-line",
+          fontFamily: "inherit",
+        }}
+      >
+        {"올해 산타는\n수염이 뽑히면\n소원을 들어줍니다."}
+      </p>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/images/intro-doodle.png"
+        alt=""
+        style={{ width: "72%", maxWidth: 180, height: "auto", opacity: 0.82 }}
+        onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+      />
+      <p style={{ fontSize: 11, color: "#b09070", marginTop: 18, fontFamily: "inherit" }}>
+        탭하면 넘어가요
+      </p>
+    </div>
+  );
+}
+
+// ── 소원 쓰기 내용 ────────────────────────────────────────────────────────────
+function WritingContent({
+  text,
+  onChange,
+  onSend,
+}: {
+  text: string;
+  onChange: (v: string) => void;
+  onSend: () => void;
+}) {
+  const MAX = 60;
+  const remaining = MAX - text.length;
+  const empty = !text.trim();
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
+      <p
+        style={{
+          fontSize: 15,
+          color: "#7a5c3f",
+          margin: "0 0 16px",
+          lineHeight: 1.6,
+          fontFamily: "inherit",
+          textAlign: "center",
+        }}
+      >
+        산타의 수염과 맞바꿀<br />소원을 적어주세요
+      </p>
+
+      {/* 편지지 위에 바로 쓰는 느낌 */}
+      <textarea
+        value={text}
+        onChange={(e) => onChange(e.target.value.slice(0, MAX))}
+        placeholder="소원을 적어주세요"
+        rows={3}
+        style={{
+          width: "100%",
+          resize: "none",
+          border: "none",
+          borderBottom: "1.5px solid rgba(165,140,100,0.35)",
+          background: "transparent",
+          outline: "none",
+          fontSize: 18,
+          lineHeight: "32px",
+          fontFamily: "inherit",
+          color: "#2d1a0e",
+          padding: "0 2px",
+          boxSizing: "border-box",
+          caretColor: "#c0392b",
+          touchAction: "manipulation",
+        }}
+      />
+
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginTop: 14,
+        }}
+      >
+        <span
+          style={{
+            fontSize: 12,
+            color: remaining <= 10 ? "#c0392b" : "#b09070",
+            fontFamily: "var(--font-geist-sans), sans-serif",
+          }}
+        >
+          {remaining}자 남음
+        </span>
+        <button
+          onClick={onSend}
+          disabled={empty}
+          style={{
+            padding: "9px 22px",
+            borderRadius: 20,
+            border: "none",
+            background: empty ? "rgba(0,0,0,0.08)" : "#c0392b",
+            color: empty ? "#bbb" : "white",
+            fontSize: 14,
+            fontFamily: "var(--font-geist-sans), sans-serif",
+            fontWeight: 700,
+            cursor: empty ? "default" : "pointer",
+            transition: "background 0.2s",
+            touchAction: "manipulation",
+          }}
+        >
+          보내기
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── 메인 편지 오버레이 ────────────────────────────────────────────────────────
+export function LetterOverlay() {
+  const phase           = useGameStore((s) => s.phase);
+  const shakeCount      = useGameStore((s) => s.shakeCount);
+  const advanceToWriting = useGameStore((s) => s.advanceToWriting);
+  const submitWish      = useGameStore((s) => s.submitWish);
+
+  const [animState, setAnimState]       = useState<AnimState>("entering");
+  const [showContent, setShowContent]   = useState<"intro" | "writing">("intro");
+  const [contentVisible, setContentVisible] = useState(true);
+  const [text, setText] = useState("");
+
+  const shakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // 마운트 직후 fade-in 시작
+  useEffect(() => {
+    const t = setTimeout(() => setAnimState("floating"), 60);
+    return () => clearTimeout(t);
+  }, []);
+
+  // intro: 2.5초 후 자동 전진
+  useEffect(() => {
+    if (phase !== "intro") return;
+    const t = setTimeout(() => advanceToWriting(), 2500);
+    return () => clearTimeout(t);
+  }, [phase, advanceToWriting]);
+
+  // intro → writing: 편지 내용 크로스페이드
+  useEffect(() => {
+    if (phase !== "writing" || showContent === "writing") return;
+    setContentVisible(false);
+    const t = setTimeout(() => {
+      setShowContent("writing");
+      setContentVisible(true);
+    }, 240);
+    return () => clearTimeout(t);
+  }, [phase, showContent]);
+
+  // sent: 보내기 애니메이션 시작
+  useEffect(() => {
+    if (phase !== "sent") return;
+    setAnimState("sending");
+    const t = setTimeout(() => setAnimState("gone"), 750);
+    return () => clearTimeout(t);
+  }, [phase]);
+
+  // 외부 shake 트리거 (수염 먼저 터치)
+  const applyShake = useCallback(() => {
+    if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
+    setAnimState("shaking");
+    shakeTimerRef.current = setTimeout(() => setAnimState("floating"), 500);
+  }, []);
+
+  useEffect(() => {
+    if (shakeCount === 0) return;
+    applyShake();
+  }, [shakeCount, applyShake]);
+
+  const handleSend = () => {
+    if (!text.trim()) return;
+    submitWish(text.trim());
+  };
+
+  if (animState === "gone") return null;
+
+  const getAnimation = (): string => {
+    if (animState === "sending")  return "letterSend 0.75s ease-in forwards";
+    if (animState === "shaking")  return "letterShake 0.45s ease";
+    if (animState === "floating") return "letterFloat 3.4s ease-in-out infinite";
+    return "none";
+  };
+
+  return (
+    <div
+      style={{
+        position: "fixed",
+        top: 0, left: 0, right: 0,
+        height: "100dvh",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        // 키보드 올라올 때 편지가 화면 위쪽으로 자연스럽게 이동
+        paddingBottom: phase === "writing" ? "40dvh" : 0,
+        transition: "padding-bottom 0.3s ease",
+        zIndex: 400,
+        pointerEvents: phase === "intro" ? "auto" : "none",
+        cursor: phase === "intro" ? "pointer" : "default",
+      }}
+      onClick={phase === "intro" ? () => advanceToWriting() : undefined}
+    >
+      {/* 편지지 카드 */}
+      <div
+        style={{
+          position: "relative",
+          width: "min(88vw, 360px)",
+          backgroundColor: "#fdf8ef",
+          borderRadius: 12,
+          boxShadow:
+            "0 10px 40px rgba(0,0,0,0.11), 0 2px 8px rgba(0,0,0,0.07), 0 0 0 1px rgba(180,150,100,0.08)",
+          padding: "30px 26px 26px",
+          pointerEvents: "auto",
+          animation: getAnimation(),
+          opacity: animState === "entering" ? 0 : 1,
+          transition: animState === "entering" ? "opacity 0.5s" : undefined,
+          fontFamily: "var(--font-letter), 'Gaegu', cursive",
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <PaperLines lineHeight={32} />
+
+        {/* 콘텐츠 크로스페이드 */}
+        <div
+          style={{
+            position: "relative",
+            zIndex: 1,
+            transition: "opacity 0.22s",
+            opacity: contentVisible ? 1 : 0,
+          }}
+        >
+          {showContent === "intro" ? (
+            <IntroContent />
+          ) : (
+            <WritingContent
+              text={text}
+              onChange={setText}
+              onSend={handleSend}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

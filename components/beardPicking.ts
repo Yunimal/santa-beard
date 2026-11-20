@@ -3,6 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { StrandData } from "./beardSampling";
 import { grabDebugStore } from "@/stores/grabDebugStore";
+import { useGameStore } from "@/stores/gameStore";
 
 type BeardPickingProps = {
   outerRef: React.RefObject<THREE.InstancedMesh | null>;
@@ -107,6 +108,12 @@ export function useBeardPicking({
       );
 
       if (bestJ >= 0 && bestDist <= radius) {
+        const { phase, triggerShake } = useGameStore.getState();
+        if (phase !== "sent") {
+          if (phase === "intro" || phase === "writing") triggerShake();
+          return;
+        }
+
         const strand = strands[order[bestJ]];
         console.log(`잡음: #${strand.id} (거리 ${bestDist.toFixed(1)}px)`);
 

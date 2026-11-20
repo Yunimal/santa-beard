@@ -64,6 +64,21 @@ export function buildStrandGeo(
   return geo;
 }
 
+export function buildFallingStrandGeo(thickness: number, curl: number): THREE.BufferGeometry {
+  const radius  = 0.012 + thickness * 0.025;  // GLB 로컬 단위: 0.012 → 0.037
+  const length  = 0.15  + thickness * 0.08;   // 0.15 → 0.23
+  const turns   = curl * 3;                   // 0 = 직선, 3 = 나선형
+  const helixR  = curl * 0.025;
+  const segments = 24;
+  const pts: THREE.Vector3[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const a = t * Math.PI * 2 * turns;
+    pts.push(new THREE.Vector3(helixR * Math.cos(a), t * length, helixR * Math.sin(a)));
+  }
+  return buildTaperedTube(new THREE.CatmullRomCurve3(pts), segments, 6, radius * 0.4, radius);
+}
+
 export function buildTaperedTube(
   curve: THREE.CatmullRomCurve3,
   segments: number, radial: number,
