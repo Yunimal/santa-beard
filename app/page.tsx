@@ -1,9 +1,11 @@
 "use client";
-import { Suspense, useState, useEffect, useRef } from "react";
-import { Canvas, useThree } from "@react-three/fiber";
+import React, { Suspense, useState, useEffect, useRef } from "react";
+import { Canvas, useThree, useFrame } from "@react-three/fiber";
 import { OrbitControls, Environment, ContactShadows } from "@react-three/drei";
 import { useControls, button } from "leva";
+import * as THREE from "three";
 import { Santa, Expression } from "@/components/Santa";
+import { BeardFloor } from "@/components/BeardFloor";
 import { DevPanel } from "@/components/DevPanel";
 import { GrabDebugOverlay } from "@/components/GrabDebugOverlay";
 import { LetterOverlay } from "@/components/LetterOverlay";
@@ -11,6 +13,28 @@ import { PullNotification } from "@/components/PullNotification";
 import { StrandInfoCard } from "@/components/StrandInfoCard";
 import { overlayStore } from "@/stores/overlayStore";
 import { useGameStore } from "@/stores/gameStore";
+
+const easeInOut = (t: number) => t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+
+function applyFloorLimits(orb: THREE.EventDispatcher & Record<string, unknown>) {
+  orb.minPolarAngle  = Math.PI / 6;
+  orb.maxPolarAngle  = Math.PI / 2 + 0.2;
+  orb.minAzimuthAngle = -Math.PI / 2;
+  orb.maxAzimuthAngle =  Math.PI / 2;
+  orb.minDistance    = 2;
+  orb.maxDistance    = 8;
+  orb.enablePan      = false;
+}
+
+function clearFloorLimits(orb: THREE.EventDispatcher & Record<string, unknown>) {
+  orb.minPolarAngle   = 0;
+  orb.maxPolarAngle   = Math.PI;
+  orb.minAzimuthAngle = -Infinity;
+  orb.maxAzimuthAngle =  Infinity;
+  orb.minDistance     = 0;
+  orb.maxDistance     = Infinity;
+  orb.enablePan       = true;
+}
 
 
 // ── Canvas 밖 HUD: 당기기 상태 ───────────────────────────────────────────────
@@ -128,6 +152,11 @@ function CameraController({
   targetYOffset,
   cameraTilt,
   paintMode,
+  floorCamX,
+  floorCamY,
+  floorCamZ,
+  floorTargetY,
+  cameraCmd,
 }: {
   santaY: number;
   cameraYOffset: number;
@@ -135,28 +164,135 @@ function CameraController({
   targetYOffset: number;
   cameraTilt: number;
   paintMode: boolean;
+  floorCamX: number;
+  floorCamY: number;
+  floorCamZ: number;
+  floorTargetY: number;
+  cameraCmd: React.MutableRefObject<"floor" | "santa" | null>;
 }) {
   const { camera, controls, size } = useThree();
+  const phase = useGameStore((s) => s.phase);
 
+  const transRef = useRef({
+    active:      false,
+    t:           0,
+    fromPos:     new THREE.Vector3(),
+    fromTarget:  new THREE.Vector3(),
+    toPos:       new THREE.Vector3(),
+    toTarget:    new THREE.Vector3(),
+  });
+
+  const nudgeRef = useRef({
+    active:     false,
+    t:          0,
+    fromTarget: new THREE.Vector3(),
+    toTarget:   new THREE.Vector3(),
+  });
+
+  // 산타 카메라 초기 설정 (floor 단계에서는 건너뜀)
   useEffect(() => {
+    if (phase === "floor") return;
     if (!controls) return;
-
     const aspect = size.width / size.height;
-    // 세로 화면(폰)에서 카메라를 비율에 맞게 뒤로 물림
     const responsiveZ = aspect >= 1 ? cameraZ : cameraZ / aspect;
-
     const tiltRad = (cameraTilt * Math.PI) / 180;
     const targetY = santaY + targetYOffset;
     const camY   = targetY + cameraYOffset + responsiveZ * Math.sin(tiltRad);
     const camZ   = responsiveZ * Math.cos(tiltRad);
-
     camera.position.set(0, camY, camZ);
-
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const orbits = controls as any;
-    orbits.target.set(0, targetY, 0);
-    orbits.update(); // zero delta → position unchanged, lookAt 갱신
-  }, [santaY, cameraYOffset, cameraZ, targetYOffset, cameraTilt, camera, controls, size]);
+    const orb = controls as any;
+    orb.target.set(0, targetY, 0);
+    orb.update();
+  }, [santaY, cameraYOffset, cameraZ, targetYOffset, cameraTilt, camera, controls, size, phase]);
+
+  // floor 전환 시작
+  useEffect(() => {
+    if (!controls) return;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const orb = controls as any;
+    if (phase !== "floor") {
+      clearFloorLimits(orb);
+      nudgeRef.current.active = false;
+      return;
+    }
+    const tr = transRef.current;
+    tr.fromPos.copy(camera.position);
+    tr.fromTarget.copy(orb.target);
+    tr.toPos.set(floorCamX, floorCamY, floorCamZ);
+    tr.toTarget.set(0, floorTargetY, 0);
+    tr.t = 0;
+    tr.active = true;
+    nudgeRef.current.active = false;
+    orb.enabled = false;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
+  // 전환 애니메이션 + 즉시 이동 버튼
+  useFrame((_, delta) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const orb = controls as any;
+    if (!orb) return;
+
+    // 개발용 즉시 이동
+    const cmd = cameraCmd.current;
+    if (cmd) {
+      cameraCmd.current = null;
+      transRef.current.active = false;
+      nudgeRef.current.active = false;
+      if (cmd === "floor") {
+        camera.position.set(floorCamX, floorCamY, floorCamZ);
+        orb.target.set(0, floorTargetY, 0);
+        applyFloorLimits(orb);
+      } else {
+        const aspect = size.width / size.height;
+        const rZ = aspect >= 1 ? cameraZ : cameraZ / aspect;
+        const tiltRad = (cameraTilt * Math.PI) / 180;
+        const tY = santaY + targetYOffset;
+        camera.position.set(0, tY + cameraYOffset + rZ * Math.sin(tiltRad), rZ * Math.cos(tiltRad));
+        orb.target.set(0, tY, 0);
+        clearFloorLimits(orb);
+      }
+      orb.enabled = true;
+      orb.update();
+      return;
+    }
+
+    // 전환 중 애니메이션
+    const tr = transRef.current;
+    if (tr.active) {
+      tr.t = Math.min(1, tr.t + delta / 1.5);
+      const e = easeInOut(tr.t);
+      camera.position.lerpVectors(tr.fromPos, tr.toPos, e);
+      orb.target.lerpVectors(tr.fromTarget, tr.toTarget, e);
+      orb.update();
+      if (tr.t >= 1) {
+        tr.active = false;
+        orb.enabled = true;
+        applyFloorLimits(orb);
+        // 선택된 수염 쪽으로 카메라 살짝 당기기
+        const selPos = useGameStore.getState().selectedFloorPos;
+        if (selPos) {
+          const nr = nudgeRef.current;
+          nr.fromTarget.copy(orb.target);
+          nr.toTarget.set(selPos[0] * 0.4, floorTargetY, selPos[2] * 0.4);
+          nr.t = 0;
+          nr.active = true;
+        }
+      }
+      return;
+    }
+
+    // 선택된 수염 쪽 카메라 넛지
+    const nr = nudgeRef.current;
+    if (nr.active) {
+      nr.t = Math.min(1, nr.t + delta / 0.9);
+      const e = easeInOut(nr.t);
+      orb.target.lerpVectors(nr.fromTarget, nr.toTarget, e);
+      orb.update();
+      if (nr.t >= 1) nr.active = false;
+    }
+  });
 
   return <OrbitControls makeDefault enabled={!paintMode} />;
 }
@@ -166,8 +302,12 @@ export default function Home() {
   const [expression, setExpression] = useState<Expression>("idle");
   const [paintMode, setPaintMode]   = useState(false);
 
+  const cameraCmd = useRef<"floor" | "santa" | null>(null);
+
   useControls("개발", {
     "처음부터 다시": button(() => useGameStore.getState().reset()),
+    "바닥 보기":     button(() => { cameraCmd.current = "floor"; }),
+    "산타 보기":     button(() => { cameraCmd.current = "santa"; }),
   });
 
   const { pull2Threshold } = useControls("산타 반응", {
@@ -196,6 +336,13 @@ export default function Home() {
     cameraTilt:    { value: 5, min: 0,  max: 30, step: 1,    label: "내려다보는 각도 (°)" },
   });
 
+  const { floorCamX, floorCamY, floorCamZ, floorTargetY } = useControls("바닥 카메라", {
+    floorCamX:    { value: 0,    min: -5, max: 5,  step: 0.1, label: "X" },
+    floorCamY:    { value: 0.5,  min: -3, max: 5,  step: 0.1, label: "Y" },
+    floorCamZ:    { value: 4.5,  min: 1,  max: 15, step: 0.1, label: "Z" },
+    floorTargetY: { value: -2.0, min: -4, max: 0,  step: 0.1, label: "목표 Y" },
+  });
+
   return (
     <div style={{ width: "100vw", height: "100vh", background: "#fffbea", touchAction: "none", overflow: "hidden" }}>
       <DevPanel expression={expression} onSelect={setExpression} />
@@ -217,6 +364,7 @@ export default function Home() {
               santaY={santaY}
             />
           {/* </Float> */}
+          <BeardFloor />
           <ContactShadows
             position={[0, -2.2, 0]}
             opacity={0.35}
@@ -232,6 +380,11 @@ export default function Home() {
           targetYOffset={targetYOffset}
           cameraTilt={cameraTilt}
           paintMode={paintMode}
+          floorCamX={floorCamX}
+          floorCamY={floorCamY}
+          floorCamZ={floorCamZ}
+          floorTargetY={floorTargetY}
+          cameraCmd={cameraCmd}
         />
       </Canvas>
     </div>

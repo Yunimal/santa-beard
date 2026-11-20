@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useGameStore } from "@/stores/gameStore";
 
+
 type CardState = "hidden" | "visible" | "fading";
 
 export function StrandInfoCard() {
@@ -9,15 +10,16 @@ export function StrandInfoCard() {
   const pullNumber       = useGameStore((s) => s.pullNumber);
   const strandThickness  = useGameStore((s) => s.strandThickness);
   const strandCurl       = useGameStore((s) => s.strandCurl);
+  const advanceToFloor   = useGameStore((s) => s.advanceToFloor);
   const [state, setState] = useState<CardState>("hidden");
 
   useEffect(() => {
     if (landingKey === 0) return;
     setState("visible");
     const t1 = setTimeout(() => setState("fading"), 2600);
-    const t2 = setTimeout(() => setState("hidden"), 3000);
+    const t2 = setTimeout(() => { setState("hidden"); advanceToFloor(); }, 3000);
     return () => { clearTimeout(t1); clearTimeout(t2); };
-  }, [landingKey]);
+  }, [landingKey, advanceToFloor]);
 
   if (state === "hidden") return null;
 
