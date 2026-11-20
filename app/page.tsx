@@ -305,7 +305,7 @@ export default function Home() {
 
   useControls("개발", {
     "처음부터 다시": button(() => useGameStore.getState().reset()),
-    "바닥 보기":     button(() => { cameraCmd.current = "floor"; }),
+    "바닥 보기":     button(() => { cameraCmd.current = "floor"; useGameStore.setState({ phase: "floor" }); }),
     "산타 보기":     button(() => { cameraCmd.current = "santa"; }),
   });
 

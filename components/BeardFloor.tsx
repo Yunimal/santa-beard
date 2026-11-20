@@ -47,9 +47,9 @@ function makeGlowTexture(): THREE.CanvasTexture {
   canvas.width = 128; canvas.height = 128;
   const ctx = canvas.getContext("2d")!;
   const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0,    "rgba(255, 230, 150, 0.95)");
-  grad.addColorStop(0.3,  "rgba(255, 210, 100, 0.55)");
-  grad.addColorStop(0.65, "rgba(255, 190,  80, 0.18)");
+  grad.addColorStop(0,    "rgba(255, 240, 180, 1.0)");
+  grad.addColorStop(0.25, "rgba(255, 220, 120, 0.7)");
+  grad.addColorStop(0.55, "rgba(255, 190,  80, 0.3)");
   grad.addColorStop(1,    "rgba(255, 170,  60, 0)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);
@@ -73,7 +73,12 @@ function makeCharTexture(char: string): THREE.CanvasTexture {
 
 // ── 2단계 글로우 스프라이트 ────────────────────────────────────────────────────
 
-function FloorGlow({ pos }: { pos: THREE.Vector3 }) {
+function FloorGlow({ pos, glowScale, pulseAmp, pulseSpeed }: {
+  pos: THREE.Vector3;
+  glowScale: number;
+  pulseAmp: number;
+  pulseSpeed: number;
+}) {
   const ref     = useRef<THREE.Sprite>(null);
   const texture = useMemo(() => makeGlowTexture(), []);
   useEffect(() => () => texture.dispose(), [texture]);
@@ -81,7 +86,7 @@ function FloorGlow({ pos }: { pos: THREE.Vector3 }) {
   useFrame(({ clock }) => {
     if (!ref.current) return;
     const t = clock.getElapsedTime();
-    ref.current.scale.setScalar(0.55 + 0.18 * Math.sin(t * 1.4));
+    ref.current.scale.setScalar(glowScale + pulseAmp * Math.sin(t * pulseSpeed));
   });
 
   return (
@@ -91,7 +96,7 @@ function FloorGlow({ pos }: { pos: THREE.Vector3 }) {
         transparent
         blending={THREE.AdditiveBlending}
         depthWrite={false}
-        opacity={0.85}
+        opacity={0.95}
       />
     </sprite>
   );
@@ -147,9 +152,19 @@ function FloorParticles({ pos }: { pos: THREE.Vector3 }) {
 
 // ── 화면 좌표 클릭 판정 ───────────────────────────────────────────────────────
 
-function FloorClickDetector({ worldPos }: { worldPos: THREE.Vector3 }) {
+function FloorClickDetector({ worldPos, clickRadius }: {
+  worldPos: THREE.Vector3;
+  clickRadius: number;
+}) {
   const { camera, gl, size } = useThree();
-  const projRef = useRef(new THREE.Vector2());
+  const projRef        = useRef(new THREE.Vector2());
+  const clickRadiusRef = useRef(clickRadius);
+  useEffect(() => { clickRadiusRef.current = clickRadius; }, [clickRadius]);
+
+  useEffect(() => {
+    console.log("[FloorClickDetector] 마운트됨 — phase=floor 확인됨");
+    return () => console.log("[FloorClickDetector] 언마운트됨");
+  }, []);
 
   useFrame(() => {
     const v = worldPos.clone().project(camera);
@@ -161,13 +176,17 @@ function FloorClickDetector({ worldPos }: { worldPos: THREE.Vector3 }) {
 
   useEffect(() => {
     const canvas = gl.domElement;
-    const RADIUS = 70;
 
     const onPointerDown = (e: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
-      const dx = (e.clientX - rect.left) - projRef.current.x;
-      const dy = (e.clientY - rect.top)  - projRef.current.y;
-      if (Math.sqrt(dx * dx + dy * dy) <= RADIUS) {
+      const cx = e.clientX - rect.left;
+      const cy = e.clientY - rect.top;
+      const dx = cx - projRef.current.x;
+      const dy = cy - projRef.current.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const r = clickRadiusRef.current;
+      console.log(`바닥 클릭: 선택 수염과의 거리 ${dist.toFixed(1)}px, 반경 ${r}px`);
+      if (dist <= r) {
         console.log("선택된 수염 열기");
       }
     };
@@ -182,7 +201,7 @@ function FloorClickDetector({ worldPos }: { worldPos: THREE.Vector3 }) {
 // ── 메인 BeardFloor ───────────────────────────────────────────────────────────
 
 export function BeardFloor() {
-  const phase              = useGameStore(s => s.phase);
+  const phase               = useGameStore(s => s.phase);
   const setSelectedFloorPos = useGameStore(s => s.setSelectedFloorPos);
 
   const { floorLenMul, floorThickMul, floorSpread, floorPeakH } = useControls("바닥 수염", {
@@ -190,6 +209,26 @@ export function BeardFloor() {
     floorThickMul: { value: 0.3,  min: 0.1, max: 2.0,  step: 0.05,  label: "굵기 배율" },
     floorSpread:   { value: 1.35, min: 0.3, max: 3.0,  step: 0.05,  label: "퍼지는 반경" },
     floorPeakH:    { value: 0.06, min: 0,   max: 0.3,  step: 0.005, label: "더미 높이" },
+  });
+
+  const {
+    glowScale, glowPulseAmp, glowPulseSpeed,
+    emissiveBase, emissivePulseAmp,
+    floatAmp, floatSpeed, floatBaseY,
+    spotIntensity, clickRadius,
+    dimColorFloor,
+  } = useControls("선택 수염", {
+    glowScale:        { value: 1.5,    min: 0.3, max: 5.0,  step: 0.05, label: "글로우 크기" },
+    glowPulseAmp:     { value: 0.35,   min: 0,   max: 1.5,  step: 0.05, label: "글로우 맥박폭" },
+    glowPulseSpeed:   { value: 0.6,    min: 0.1, max: 3.0,  step: 0.1,  label: "글로우 맥박 속도" },
+    emissiveBase:     { value: 2.5,    min: 0.5, max: 6.0,  step: 0.1,  label: "emissive 기본강도" },
+    emissivePulseAmp: { value: 0.6,    min: 0,   max: 2.0,  step: 0.1,  label: "emissive 맥박폭" },
+    floatAmp:         { value: 0.07,   min: 0,   max: 0.3,  step: 0.005,label: "둥둥 높이폭" },
+    floatSpeed:       { value: 0.5,    min: 0.1, max: 2.0,  step: 0.05, label: "둥둥 속도" },
+    floatBaseY:       { value: 0.15,   min: 0,   max: 0.5,  step: 0.01, label: "띄워진 높이" },
+    spotIntensity:    { value: 2.0,    min: 0,   max: 10.0, step: 0.1,  label: "스포트라이트 강도" },
+    clickRadius:      { value: 120,    min: 20,  max: 300,  step: 5,    label: "클릭 반경 (px)" },
+    dimColorFloor:    { value: "#bfb8ae",                               label: "floor 일반 수염색" },
   });
 
   const geos = useMemo(
@@ -210,27 +249,36 @@ export function BeardFloor() {
     emissiveIntensity: 0.4,
   }), []);
 
-  const selectedMat = useMemo(() => new THREE.MeshPhysicalMaterial({
-    color: "#f4efe6", roughness: 0.4, metalness: 0,
-    clearcoat: 0.4, clearcoatRoughness: 0.3,
-    emissive: new THREE.Color("#ffc060"),
-    emissiveIntensity: 1.2,
-  }), []);
+  const selectedMat = useMemo(() => {
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: "#fffef4",
+      roughness: 0.25, metalness: 0,
+      clearcoat: 0.7, clearcoatRoughness: 0.15,
+      emissive: new THREE.Color("#ffd080"),
+      emissiveIntensity: 2.5,
+    });
+    mat.toneMapped = false;
+    return mat;
+  }, []);
 
   useEffect(() => () => { normalMat.dispose(); dimMat.dispose(); selectedMat.dispose(); }, [normalMat, dimMat, selectedMat]);
 
-  // 2단계 수염 emissive 맥박
-  useFrame(({ clock }) => {
-    selectedMat.emissiveIntensity = 1.1 + 0.55 * Math.sin(clock.getElapsedTime() * 1.4);
-  });
+  // floor 단계에서 나머지 수염 어둡게 → 선택 수염 대비 강화
+  useEffect(() => {
+    if (phase === "floor") {
+      normalMat.color.set(dimColorFloor);
+      dimMat.color.set(dimColorFloor);
+    } else {
+      normalMat.color.set("#f4efe6");
+      dimMat.color.set("#f4efe6");
+    }
+  }, [phase, normalMat, dimMat, dimColorFloor]);
 
-  // leva 반경·높이 → 바닥 더미 데이터 (변경 시 재생성)
   const floorData = useMemo(
     () => generateFloorData(2000, floorSpread, floorPeakH, floorSpread * floorSpread * 0.89),
     [floorSpread, floorPeakH],
   );
 
-  // floorData → normal / dim / selected 분할
   const { normalBuckets, dimBuckets, selectedDatum, selectedGeoIdx, selectedWorldPos } = useMemo(() => {
     const total    = floorData.length;
     const dimCount = Math.floor(total * 0.1);
@@ -267,18 +315,22 @@ export function BeardFloor() {
     };
   }, [floorData]);
 
-  // floor 단계 진입 시 선택 위치를 store에 저장 → 카메라 넛지용
   useEffect(() => {
     if (phase === "floor") {
       setSelectedFloorPos([selectedWorldPos.x, selectedWorldPos.y, selectedWorldPos.z]);
     }
   }, [phase, selectedWorldPos, setSelectedFloorPos]);
 
+  // 글로우 · 파티클 위치: 수염의 평균 떠 있는 높이에 고정
+  const glowPos = useMemo(
+    () => new THREE.Vector3(selectedWorldPos.x, selectedWorldPos.y + floatBaseY, selectedWorldPos.z),
+    [selectedWorldPos, floatBaseY],
+  );
+
   const normalMeshRefs  = useRef<Array<THREE.InstancedMesh | null>>(Array(NUM_BUCKETS).fill(null));
   const dimMeshRefs     = useRef<Array<THREE.InstancedMesh | null>>(Array(NUM_BUCKETS).fill(null));
   const selectedMeshRef = useRef<THREE.InstancedMesh | null>(null);
 
-  // 지오메트리 or 선택 인덱스 변경 시 InstancedMesh 지오메트리 교체
   useEffect(() => {
     normalMeshRefs.current.forEach((mesh, i) => { if (mesh) mesh.geometry = geos[i]; });
     dimMeshRefs.current.forEach(   (mesh, i) => { if (mesh) mesh.geometry = geos[i]; });
@@ -299,20 +351,35 @@ export function BeardFloor() {
     });
   }, [dimBuckets]);
 
+  // 선택 수염 floating 애니메이션용 캐시 (매 프레임 object 생성 방지)
+  const selAnimRef = useRef({ s: 1, quat: new THREE.Quaternion(), baseY: FLOOR_WORLD_Y, x: 0, z: 0 });
+  const m4Ref      = useRef(new THREE.Matrix4());
+  const posVecRef  = useRef(new THREE.Vector3());
+  const sclVecRef  = useRef(new THREE.Vector3());
+
   useEffect(() => {
-    const mesh = selectedMeshRef.current;
-    if (!mesh) return;
-    const d   = selectedDatum;
-    const m4  = new THREE.Matrix4();
-    const s   = STRAND_SCALE * (0.8 + d.thickness * 0.4);
-    const pos = new THREE.Vector3(d.x, FLOOR_WORLD_Y + d.yOff, d.z);
+    const d = selectedDatum;
+    const s = STRAND_SCALE * (0.8 + d.thickness * 0.4);
     const quat = new THREE.Quaternion();
     quat.setFromEuler(new THREE.Euler(-Math.PI / 2 + d.tiltX, d.rotY, d.tiltZ, "YXZ"));
-    m4.compose(pos, quat, new THREE.Vector3(s, s, s));
-    mesh.setMatrixAt(0, m4);
-    mesh.count = 1;
-    mesh.instanceMatrix.needsUpdate = true;
+    selAnimRef.current = { s, quat, baseY: FLOOR_WORLD_Y + d.yOff, x: d.x, z: d.z };
   }, [selectedDatum]);
+
+  // 2단계 수염: emissive 맥박 + 위아래 둥둥
+  useFrame(({ clock }) => {
+    const t = clock.getElapsedTime();
+    selectedMat.emissiveIntensity = emissiveBase + emissivePulseAmp * Math.sin(t * 1.4);
+
+    const mesh = selectedMeshRef.current;
+    if (!mesh) return;
+    const a = selAnimRef.current;
+    const floatY = a.baseY + floatBaseY + floatAmp * Math.sin(t * floatSpeed * Math.PI * 2);
+    posVecRef.current.set(a.x, floatY, a.z);
+    sclVecRef.current.setScalar(a.s);
+    m4Ref.current.compose(posVecRef.current, a.quat, sclVecRef.current);
+    mesh.setMatrixAt(0, m4Ref.current);
+    mesh.instanceMatrix.needsUpdate = true;
+  });
 
   return (
     <group>
@@ -340,12 +407,24 @@ export function BeardFloor() {
         args={[geos[selectedGeoIdx], selectedMat, 1]}
         raycast={() => null}
       />
-      {/* floor 단계에서만 글로우 · 파티클 · 클릭 판정 활성화 */}
+      {/* floor 단계에서만 글로우 · 파티클 · 클릭 판정 · 조명 활성화 */}
       {phase === "floor" && (
         <>
-          <FloorGlow pos={selectedWorldPos} />
-          <FloorParticles pos={selectedWorldPos} />
-          <FloorClickDetector worldPos={selectedWorldPos} />
+          <FloorGlow
+            pos={glowPos}
+            glowScale={glowScale}
+            pulseAmp={glowPulseAmp}
+            pulseSpeed={glowPulseSpeed}
+          />
+          <FloorParticles pos={glowPos} />
+          <FloorClickDetector worldPos={selectedWorldPos} clickRadius={clickRadius} />
+          <pointLight
+            position={[selectedWorldPos.x, selectedWorldPos.y + 1.8, selectedWorldPos.z]}
+            intensity={spotIntensity}
+            color="#fffaee"
+            distance={3.5}
+            decay={2}
+          />
         </>
       )}
     </group>
