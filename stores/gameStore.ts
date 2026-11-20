@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type GamePhase = "intro" | "writing" | "sent" | "pulled" | "floor";
+export type GamePhase = "intro" | "writing" | "sent" | "pulled" | "receipt" | "floor";
 
 interface GameState {
   phase: GamePhase;
@@ -15,6 +15,7 @@ interface GameState {
   advanceToWriting: () => void;
   submitWish: (wish: string) => void;
   markPulled: () => void;
+  advanceToReceipt: () => void;
   advanceToFloor: () => void;
   reset: () => void;
   triggerShake: () => void;
@@ -36,7 +37,8 @@ export const useGameStore = create<GameState>((set) => ({
   advanceToWriting: () => set({ phase: "writing" }),
   submitWish: (wish) => set({ wish, phase: "sent" }),
   markPulled: () => set((s) => ({ phase: "pulled", pullNumber: s.pullNumber + 1 })),
-  advanceToFloor: () => set((s) => s.phase === "pulled" ? { phase: "floor" } : {}),
+  advanceToReceipt: () => set((s) => s.phase === "pulled" ? { phase: "receipt" } : {}),
+  advanceToFloor: () => set((s) => (s.phase === "receipt" || s.phase === "pulled") ? { phase: "floor" } : {}),
   reset: () => set((s) => ({ phase: "intro", wish: "", mountKey: s.mountKey + 1, landingKey: 0, selectedFloorPos: null })),
   triggerShake: () => set((s) => ({ shakeCount: s.shakeCount + 1 })),
   setStrandProps: (thickness, curl) => set({ strandThickness: thickness, strandCurl: curl }),

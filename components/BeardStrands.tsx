@@ -8,6 +8,10 @@ import { buildStrandGeo, buildTaperedTube, buildFallingStrandGeo } from "./beard
 import { overlayStore } from "@/stores/overlayStore";
 import { useGameStore } from "@/stores/gameStore";
 
+function easeOut(t: number): number {
+  return 1 - Math.pow(1 - t, 3);
+}
+
 const MOUTH_Y   = 0.24;
 const MOUTH_CR  = 0.0147;
 const MOUTH_BOT = MOUTH_Y - 0.030 - MOUTH_CR;
@@ -86,7 +90,7 @@ export function BeardStrands({
 
   // ── 프록시 애니메이션 refs ────────────────────────────────────────────────
   const proxyMeshRef    = useRef<THREE.Mesh>(null);
-  const proxyPhaseRef   = useRef<"hidden" | "grabbing" | "releasing" | "popping">("hidden");
+  const proxyPhaseRef   = useRef<"hidden" | "grabbing" | "releasing" | "popping" | "floating" | "dropping">("hidden");
 
   const proxyOrigPos    = useRef(new THREE.Vector3());
   const proxyOrigDir    = useRef(new THREE.Vector3(0, 1, 0));
@@ -107,12 +111,46 @@ export function BeardStrands({
   const popBaseQuat     = useRef(new THREE.Quaternion());
   const popTimer        = useRef(0.0);
 
+  // floating refs
+  const floatStartPos    = useRef(new THREE.Vector3());
+  const floatTargetRef   = useRef(new THREE.Vector3());
+  const floatProgressRef = useRef(0.0);
+  const floatAngleRef    = useRef(0.0);
+  const floatCurrentQuat = useRef(new THREE.Quaternion());
+
+  // dropping refs
+  const dropPosRef      = useRef(new THREE.Vector3());
+  const dropVelRef      = useRef(new THREE.Vector3());
+  const dropAngleRef    = useRef(0.0);
+  const dropAxisRef     = useRef(new THREE.Vector3(0.5, 0.7, 0.5).normalize());
+  const dropBaseQuatRef = useRef(new THREE.Quaternion());
+  const dropBouncedRef  = useRef(false);
+  const dropTimerRef    = useRef(0.0);
+
+  // glow sprite ref
+  const glowRef = useRef<THREE.Sprite>(null);
+
   const tmpV3  = useMemo(() => new THREE.Vector3(), []);
   const tmpV3b = useMemo(() => new THREE.Vector3(), []);
   const tmpV3c = useMemo(() => new THREE.Vector3(), []);
   const tmpQ   = useMemo(() => new THREE.Quaternion(), []);
   const tmpS   = useMemo(() => new THREE.Vector3(), []);
   const UP     = useMemo(() => new THREE.Vector3(0, 1, 0), []);
+
+  const tmpEuler    = useMemo(() => new THREE.Euler(), []);
+  const glowTexture = useMemo(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 128; canvas.height = 128;
+    const ctx = canvas.getContext("2d")!;
+    const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0,    "rgba(255,240,180,0.9)");
+    grad.addColorStop(0.4,  "rgba(255,200,80,0.4)");
+    grad.addColorStop(1,    "rgba(255,170,60,0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(canvas);
+  }, []);
+  useEffect(() => () => glowTexture.dispose(), [glowTexture]);
 
   // 낙하 → 착지 연출
   const fallingGeoRef  = useRef<THREE.BufferGeometry | null>(null);
@@ -142,6 +180,21 @@ export function BeardStrands({
   useEffect(() => { springDRef.current      = springDamp; },      [springDamp]);
   useEffect(() => { floorLenMulRef.current  = floorLenMul; },     [floorLenMul]);
   useEffect(() => { floorThickMulRef.current = floorThickMul; },  [floorThickMul]);
+
+  // "floor" phase 진입 시 floating → dropping 전환
+  const gamePhase = useGameStore(s => s.phase);
+  useEffect(() => {
+    if (gamePhase === "floor" && proxyPhaseRef.current === "floating") {
+      dropPosRef.current.copy(floatTargetRef.current);
+      dropVelRef.current.set((Math.random() - 0.5) * 0.3, 0.1, (Math.random() - 0.5) * 0.3);
+      dropBouncedRef.current = false;
+      dropTimerRef.current = 0;
+      dropBaseQuatRef.current.copy(floatCurrentQuat.current);
+      dropAngleRef.current = floatAngleRef.current;
+      proxyPhaseRef.current = "dropping";
+      if (glowRef.current) glowRef.current.visible = false;
+    }
+  }, [gamePhase]);
 
   // shuffleOrder 역매핑
   const idToShuffleIdxRef = useRef(new Map<number, number>());
@@ -192,6 +245,7 @@ export function BeardStrands({
           popBounced.current = false;
           useGameStore.getState().setStrandProps(thickness, curl);
 
+          floatProgressRef.current = 0;
           proxyPhaseRef.current = "popping";
           popWorldPos.current.copy(proxyOrigPos.current);
           popVel.current
@@ -276,6 +330,8 @@ export function BeardStrands({
     if (fallingGeoRef.current) { fallingGeoRef.current.dispose(); fallingGeoRef.current = null; }
     proxyPhaseRef.current = "hidden";
     popBounced.current = false;
+    floatProgressRef.current = 0;
+    if (glowRef.current) glowRef.current.visible = false;
     if (proxyMeshRef.current) {
       proxyMeshRef.current.visible = false;
       proxyMeshRef.current.geometry = strandGeoOuter;
@@ -352,7 +408,7 @@ export function BeardStrands({
   }, [mustSpreadX, mustMidR, mustEndR, mustCurlY]);
 
   // ── 프록시 애니메이션 ─────────────────────────────────────────────────────
-  useFrame((_, delta) => {
+  useFrame(({ camera, clock }, delta) => {
     const mesh  = proxyMeshRef.current;
     if (!mesh) return;
     const phase = proxyPhaseRef.current;
@@ -430,30 +486,92 @@ export function BeardStrands({
     } else if (phase === "popping") {
       popTimer.current += delta;
 
-      // 회전 먼저 계산 (착지 시 최종 회전값 저장 위해)
-      popAngle.current += (popBounced.current ? 2.0 : 7.0) * delta;
-      tmpQ.setFromAxisAngle(popAxis.current, popAngle.current).multiply(popBaseQuat.current);
+      if (popTimer.current < 0.4) {
+        // 1단계: 초기 튕김 물리
+        popAngle.current += 7.0 * delta;
+        tmpQ.setFromAxisAngle(popAxis.current, popAngle.current).multiply(popBaseQuat.current);
+        popVel.current.y -= 2.5 * delta;
+        popWorldPos.current.addScaledVector(popVel.current, delta);
+        mesh.matrix.compose(popWorldPos.current, tmpQ, tmpS.set(1, 1, 1));
+      } else {
+        // 2단계: 카메라 앞으로 날아오기 (easeOut)
+        if (floatProgressRef.current === 0) {
+          floatStartPos.current.copy(popWorldPos.current);
+        }
+        floatProgressRef.current = Math.min(1, floatProgressRef.current + delta / 0.7);
+        const e = easeOut(floatProgressRef.current);
 
-      // 중력
-      popVel.current.y -= 2.5 * delta;
+        // 카메라 월드 앞 위치 계산 → 부모 로컬 변환
+        if (mesh.parent) {
+          invParentMat.copy(mesh.parent.matrixWorld).invert();
+          camera.getWorldDirection(tmpV3);
+          tmpV3c
+            .copy(camera.position)
+            .addScaledVector(tmpV3, 1.3)
+            .addScaledVector(camera.up, 0.5);
+          floatTargetRef.current.copy(tmpV3c).applyMatrix4(invParentMat);
+        }
+
+        tmpV3b.lerpVectors(floatStartPos.current, floatTargetRef.current, e);
+        popAngle.current += 3.0 * delta;
+        tmpQ.setFromAxisAngle(popAxis.current, popAngle.current).multiply(popBaseQuat.current);
+        const sc = 1 + e * 0.5;
+        mesh.matrix.compose(tmpV3b, tmpQ, tmpS.set(sc, sc, sc));
+
+        if (floatProgressRef.current >= 1.0) {
+          floatAngleRef.current = popAngle.current;
+          floatCurrentQuat.current.copy(tmpQ);
+          proxyPhaseRef.current = "floating";
+          useGameStore.getState().advanceToReceipt();
+          // 글로우 활성화
+          if (glowRef.current) {
+            glowRef.current.visible = true;
+            glowRef.current.position.copy(floatTargetRef.current);
+          }
+        }
+      }
+
+    } else if (phase === "floating") {
+      // 카메라 앞에서 천천히 돌며 둥둥 떠 있음
+      floatAngleRef.current += 0.8 * delta;
+      tmpEuler.set(0.3, floatAngleRef.current, 0, "YXZ");
+      tmpQ.setFromEuler(tmpEuler);
+      floatCurrentQuat.current.copy(tmpQ);
+
+      const bobY = 0.025 * Math.sin(clock.getElapsedTime() * 1.3);
+      tmpV3b.copy(floatTargetRef.current).setY(floatTargetRef.current.y + bobY);
+      mesh.matrix.compose(tmpV3b, tmpQ, tmpS.set(1.5, 1.5, 1.5));
+
+      // 글로우 위치 + 맥박
+      if (glowRef.current) {
+        glowRef.current.position.copy(tmpV3b);
+        const pulse = 0.4 + 0.15 * Math.sin(clock.getElapsedTime() * 2.1);
+        glowRef.current.scale.setScalar(pulse);
+      }
+
+    } else if (phase === "dropping") {
+      // 탭 후 바닥으로 낙하
+      dropTimerRef.current += delta;
+      dropAngleRef.current += 4.0 * delta;
+      tmpQ.setFromAxisAngle(dropAxisRef.current, dropAngleRef.current).multiply(dropBaseQuatRef.current);
+
+      dropVelRef.current.y -= 3.5 * delta;
 
       const floorY = floorLocalYRef.current;
 
-      if (!popBounced.current && popWorldPos.current.y + popVel.current.y * delta <= floorY) {
-        // 1차 바닥 충돌 — 작은 바운스
-        popWorldPos.current.y = floorY;
-        popVel.current.set(
-          popVel.current.x * 0.25,
-          Math.abs(popVel.current.y) * 0.3,
-          popVel.current.z * 0.25,
+      if (!dropBouncedRef.current && dropPosRef.current.y + dropVelRef.current.y * delta <= floorY) {
+        dropPosRef.current.y = floorY;
+        dropVelRef.current.set(
+          dropVelRef.current.x * 0.2,
+          Math.abs(dropVelRef.current.y) * 0.25,
+          dropVelRef.current.z * 0.2,
         );
-        popBounced.current = true;
-      } else if (popBounced.current && popWorldPos.current.y + popVel.current.y * delta <= floorY) {
-        // 완전 착지 — fallenStrands에 추가 후 프록시 숨김
-        popWorldPos.current.y = floorY;
+        dropBouncedRef.current = true;
+      } else if (dropBouncedRef.current && dropPosRef.current.y + dropVelRef.current.y * delta <= floorY) {
+        dropPosRef.current.y = floorY;
         setFallenStrands(prev => [...prev, {
           id: Date.now(),
-          position: popWorldPos.current.clone(),
+          position: dropPosRef.current.clone(),
           quaternion: tmpQ.clone(),
           geo: fallingGeoRef.current ?? strandGeoOuter,
         }]);
@@ -463,13 +581,12 @@ export function BeardStrands({
         setGrabStrandId(-1);
         return;
       } else {
-        popWorldPos.current.addScaledVector(popVel.current, delta);
+        dropPosRef.current.addScaledVector(dropVelRef.current, delta);
       }
 
-      mesh.matrix.compose(popWorldPos.current, tmpQ, tmpS.set(1, 1, 1));
+      mesh.matrix.compose(dropPosRef.current, tmpQ, tmpS.set(1.5, 1.5, 1.5));
 
-      // 안전장치: 8초 이상 경과 시 강제 종료
-      if (popTimer.current > 8.0) {
+      if (dropTimerRef.current > 8.0) {
         proxyPhaseRef.current = "hidden";
         mesh.visible = false;
         setGrabStrandId(-1);
@@ -498,6 +615,9 @@ export function BeardStrands({
       <instancedMesh ref={outerRef} args={[strandGeoOuter, mat, MAX_INST]} raycast={() => null} />
       <instancedMesh ref={debugRef} args={[debugGeo, debugMat, Math.max(1, MAX_INST)]} />
       <mesh ref={proxyMeshRef} geometry={strandGeoOuter} material={mat} visible={false} matrixAutoUpdate={false} />
+      <sprite ref={glowRef} visible={false} scale={[0.4, 0.4, 0.4]}>
+        <spriteMaterial map={glowTexture} transparent blending={THREE.AdditiveBlending} depthWrite={false} opacity={0.75} />
+      </sprite>
       {fallenStrands.map(s => (
         <mesh key={s.id} geometry={s.geo} material={mat} position={s.position} quaternion={s.quaternion} />
       ))}

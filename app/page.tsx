@@ -9,7 +9,6 @@ import { BeardFloor } from "@/components/BeardFloor";
 import { DevPanel } from "@/components/DevPanel";
 import { GrabDebugOverlay } from "@/components/GrabDebugOverlay";
 import { LetterOverlay } from "@/components/LetterOverlay";
-import { PullNotification } from "@/components/PullNotification";
 import { StrandInfoCard } from "@/components/StrandInfoCard";
 import { overlayStore } from "@/stores/overlayStore";
 import { useGameStore } from "@/stores/gameStore";
@@ -351,7 +350,6 @@ export default function Home() {
       <PerfHUDDisplay />
       <LetterOverlayMounted />
       <PullHint />
-      <PullNotification />
       <StrandInfoCard />
       <Canvas camera={{ position: [0, 0.5, 5] }}>
         <Environment preset="studio" />
