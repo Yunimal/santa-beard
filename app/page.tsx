@@ -153,7 +153,10 @@ function ReplyBrightnessToast() {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (phase !== "replied") return;
+    if (phase !== "replied") {
+      setVisible(false);
+      return;
+    }
     const t1 = setTimeout(() => setVisible(true),  300);
     const t2 = setTimeout(() => setVisible(false), 2200);
     return () => { clearTimeout(t1); clearTimeout(t2); };
@@ -203,7 +206,10 @@ function PullHint() {
   const [state, setState] = useState<HintState>("hidden");
 
   useEffect(() => {
-    if (phase !== "sent") return;
+    if (phase !== "sent") {
+      setState("hidden");
+      return;
+    }
     setState("visible");
     const t1 = setTimeout(() => setState("fading"), 2200);
     const t2 = setTimeout(() => setState("hidden"), 2600);
