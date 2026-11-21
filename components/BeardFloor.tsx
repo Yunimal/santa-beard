@@ -248,6 +248,8 @@ export function BeardFloor() {
   const openSelectedWish    = useGameStore(s => s.openSelectedWish);
   const setMatchedWish      = useGameStore(s => s.setMatchedWish);
   const setNoMatch          = useGameStore(s => s.setNoMatch);
+  const wishId              = useGameStore(s => s.wishId);
+  const myWishReplied       = useGameStore(s => s.myWishReplied);
 
   // 서버 데이터 상태
   const [serverStrands, setServerStrands] = useState<FloorApiStrand[]>([]);
@@ -427,7 +429,7 @@ export function BeardFloor() {
       ...seededStrandPos(s.id, floorSpread, floorPeakH, hillWidth),
       category: s.reply_count > 0
         ? (s.reply_color === 'green' ? 'green' : 'red')
-        : s.replies_given > 0 ? 'dim' : 'normal',
+        : (s.replies_given > 0 || (myWishReplied && s.id === wishId)) ? 'dim' : 'normal',
     } as FloorStrand));
 
     // 300개 미만이면 장식용 수염으로 채움 (클릭 불가)
@@ -452,7 +454,7 @@ export function BeardFloor() {
     return result;
   // mountKey 변경 시 장식용 위치 재생성
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serverStrands, floorSpread, floorPeakH, hillWidth, mountKey]);
+  }, [serverStrands, floorSpread, floorPeakH, hillWidth, mountKey, wishId, myWishReplied]);
 
   // ── 버킷 분류 + 선택 수염 ─────────────────────────────────────────────────
   const { normalBuckets, dimBuckets, redBuckets, greenBuckets, selectedDatum, selectedGeoIdx, selectedWorldPos } = useMemo(() => {
@@ -583,10 +585,11 @@ export function BeardFloor() {
     }
   }, [phase]);
 
-  // strand_lit: 캔디케인 소재로 교체
+  // strand_lit: 캔디케인 소재로 교체 (서버가 준 reply_color 사용)
   useEffect(() => {
     if (phase !== "strand_lit") return;
-    const col = Math.random() < 0.5 ? "#cc1111" : "#11aa11";
+    const { replyColor } = useGameStore.getState();
+    const col = replyColor === "green" ? "#11aa11" : "#cc1111";
     candyData.mat.color.set(col);
     candyData.mat.emissive.set(col);
     candyRef.current = { mode: "flash", flashProg: 0 };

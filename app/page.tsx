@@ -149,7 +149,8 @@ function FloorTapDebugDisplay() {
 
 // ── 답장 완료 밝기 토스트 ─────────────────────────────────────────────────────
 function ReplyBrightnessToast() {
-  const phase = useGameStore((s) => s.phase);
+  const phase             = useGameStore((s) => s.phase);
+  const brightnessIncrease = useGameStore((s) => s.brightnessIncrease);
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -163,6 +164,10 @@ function ReplyBrightnessToast() {
   }, [phase]);
 
   if (!visible) return null;
+
+  const message = brightnessIncrease === 0
+    ? "당신의 수염은 이미 가장 밝게 빛나고 있어요"
+    : `내 수염이 ${brightnessIncrease ?? 30}% 더 밝아졌어요`;
 
   return (
     <div
@@ -183,7 +188,7 @@ function ReplyBrightnessToast() {
         fontFamily: "var(--font-letter), 'Gaegu', cursive",
       }}
     >
-      내 수염이 30% 더 밝아졌어요
+      {message}
     </div>
   );
 }

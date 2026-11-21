@@ -26,6 +26,11 @@ interface GameState {
   wishApiError: boolean;
   noMatchAvailable: boolean;
 
+  // 답장 결과 (서버 응답)
+  brightnessIncrease: number | null;
+  replyColor: string | null;
+  myWishReplied: boolean;
+
   advanceToWriting: () => void;
   submitWish: (wish: string) => void;
   markPulled: () => void;
@@ -49,6 +54,7 @@ interface GameState {
   revertToWriting: () => void;
   clearApiError: () => void;
   setNoMatch: () => void;
+  setReplyResult: (brightnessIncrease: number, replyColor: string) => void;
 }
 
 export const useGameStore = create<GameState>((set) => ({
@@ -69,6 +75,9 @@ export const useGameStore = create<GameState>((set) => ({
   curlPct: null,
   wishApiError: false,
   noMatchAvailable: false,
+  brightnessIncrease: null,
+  replyColor: null,
+  myWishReplied: false,
 
   advanceToWriting:  () => set({ phase: "writing" }),
   submitWish:        (wish) => set({ wish, phase: "sent" }),
@@ -79,6 +88,7 @@ export const useGameStore = create<GameState>((set) => ({
     phase: "intro", wish: "", mountKey: s.mountKey + 1, landingKey: 0,
     selectedFloorPos: null, selectedWish: null, strandDismissed: false,
     wishId: null, ownerToken: null, thickPct: null, curlPct: null, wishApiError: false, noMatchAvailable: false,
+    brightnessIncrease: null, replyColor: null, myWishReplied: false,
   })),
   triggerShake:      () => set((s) => ({ shakeCount: s.shakeCount + 1 })),
   setStrandProps:    (thickness, curl) => set({ strandThickness: thickness, strandCurl: curl }),
@@ -96,10 +106,13 @@ export const useGameStore = create<GameState>((set) => ({
     phase: "writing", wish: "", selectedWish: null, selectedFloorPos: null,
     strandDismissed: false, mountKey: s.mountKey + 1,
     wishId: null, ownerToken: null, thickPct: null, curlPct: null, wishApiError: false, noMatchAvailable: false,
+    brightnessIncrease: null, replyColor: null, myWishReplied: false,
   })),
   setWishResult: (id, ownerToken, thickness, curl, thickPct, curlPct) =>
     set({ wishId: id, ownerToken, strandThickness: thickness, strandCurl: curl, thickPct, curlPct }),
   revertToWriting: () => set((s) => ({ phase: "writing", wishApiError: true, mountKey: s.mountKey + 1 })),
   clearApiError:   () => set({ wishApiError: false }),
   setNoMatch:      () => set({ noMatchAvailable: true }),
+  setReplyResult:  (brightnessIncrease, replyColor) =>
+    set({ brightnessIncrease, replyColor, myWishReplied: true }),
 }));

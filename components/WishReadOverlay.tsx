@@ -1,9 +1,11 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import { useGameStore } from "@/stores/gameStore";
+import { getDeviceId } from "@/lib/deviceId";
 import { PaperLines } from "./LetterOverlay";
 
 type AnimState = "entering" | "floating" | "flying" | "dismissing" | "gone";
+type ReplyError = "full" | "retry" | null;
 
 const MAX_REPLY = 100;
 
@@ -13,11 +15,15 @@ export function WishReadOverlay() {
   const startReplying   = useGameStore((s) => s.startReplying);
   const dismissWish     = useGameStore((s) => s.dismissWish);
   const beginSendReply  = useGameStore((s) => s.beginSendReply);
+  const advanceToFinish = useGameStore((s) => s.advanceToFinish);
+  const setReplyResult  = useGameStore((s) => s.setReplyResult);
 
   const [animState, setAnimState] = useState<AnimState>("entering");
   const [replyText, setReplyText] = useState("");
-  const firedRef    = useRef(false);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [sending, setSending]     = useState(false);
+  const [replyError, setReplyError] = useState<ReplyError>(null);
+  const dismissFiredRef = useRef(false);
+  const textareaRef     = useRef<HTMLTextAreaElement>(null);
 
   // 마운트 직후 fade-in
   useEffect(() => {
@@ -52,19 +58,71 @@ export function WishReadOverlay() {
   };
 
   const handleDismiss = () => {
-    if (firedRef.current) return;
-    firedRef.current = true;
+    if (dismissFiredRef.current || sending) return;
+    dismissFiredRef.current = true;
     setAnimState("dismissing");
-    setTimeout(() => {
-      console.log("마무리로 이동");
-      dismissWish();
-    }, 700);
+
+    // 예약 해제 fire-and-forget (실패해도 연출은 그대로 진행)
+    const deviceId     = getDeviceId();
+    const targetWishId = selectedWish?.id;
+    if (targetWishId) {
+      fetch("/api/release", {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify({ device_id: deviceId, target_wish_id: targetWishId }),
+      }).catch(() => {});
+    }
+
+    setTimeout(() => { dismissWish(); }, 700);
   };
 
-  const handleSendReply = () => {
-    if (!replyText.trim() || firedRef.current) return;
-    firedRef.current = true;
-    beginSendReply(); // phase → "sending_reply", 편지 날아가는 애니메이션 시작
+  const handleSendReply = async () => {
+    if (!replyText.trim() || sending) return;
+    setSending(true);
+    setReplyError(null);
+
+    const deviceId     = getDeviceId();
+    const myWishId     = useGameStore.getState().wishId;
+    const targetWishId = selectedWish?.id;
+
+    if (!myWishId || !targetWishId) {
+      setSending(false);
+      setReplyError("retry");
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/replies", {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify({
+          device_id:       deviceId,
+          my_wish_id:      myWishId,
+          target_wish_id:  targetWishId,
+          text:            replyText.trim(),
+        }),
+      });
+
+      const data = await res.json() as { error?: string; brightnessIncrease?: number; replyColor?: string };
+
+      if (!res.ok) {
+        if (data.error === "full") {
+          setReplyError("full");
+          setTimeout(() => { advanceToFinish(); }, 2000);
+        } else {
+          setSending(false);
+          setReplyError("retry");
+        }
+        return;
+      }
+
+      // 성공 → 결과 저장 후 편지 날아가는 애니메이션 시작
+      setReplyResult(data.brightnessIncrease ?? 0, data.replyColor ?? "red");
+      beginSendReply();
+    } catch {
+      setSending(false);
+      setReplyError("retry");
+    }
   };
 
   return (
@@ -142,6 +200,24 @@ export function WishReadOverlay() {
             이 사람의 산타가 되어주겠습니까?
           </p>
 
+          {/* 오류 메시지 */}
+          {replyError && (
+            <p
+              style={{
+                fontSize: 13,
+                color: replyError === "full" ? "#c0392b" : "#7a5c3f",
+                textAlign: "center",
+                lineHeight: 1.5,
+                margin: "0 0 12px",
+                fontFamily: "var(--font-geist-sans), sans-serif",
+              }}
+            >
+              {replyError === "full"
+                ? "앗, 다른 산타들이 먼저 답장을 다 채웠어요"
+                : "산타가 잠깐 자리를 비웠어요. 다시 보내주세요"}
+            </p>
+          )}
+
           {/* 답장 입력칸 (replying phase) */}
           {phase === "replying" && (
             <div style={{ marginBottom: 6 }}>
@@ -151,6 +227,7 @@ export function WishReadOverlay() {
                 onChange={(e) => setReplyText(e.target.value.slice(0, MAX_REPLY))}
                 placeholder="따뜻한 한 마디를 남겨주세요"
                 rows={3}
+                disabled={sending || replyError === "full"}
                 style={{
                   width: "100%",
                   resize: "none",
@@ -166,6 +243,7 @@ export function WishReadOverlay() {
                   boxSizing: "border-box",
                   caretColor: "#c0392b",
                   touchAction: "manipulation",
+                  opacity: sending ? 0.6 : 1,
                 }}
               />
               <div
@@ -187,21 +265,27 @@ export function WishReadOverlay() {
                 </span>
                 <button
                   onClick={handleSendReply}
-                  disabled={!replyText.trim()}
+                  disabled={!replyText.trim() || sending || replyError === "full"}
                   style={{
                     padding: "9px 22px",
                     borderRadius: 20,
                     border: "none",
-                    background: !replyText.trim() ? "rgba(0,0,0,0.08)" : "#c0392b",
-                    color: !replyText.trim() ? "#bbb" : "white",
+                    background: (!replyText.trim() || sending || replyError === "full")
+                      ? "rgba(0,0,0,0.08)"
+                      : "#c0392b",
+                    color: (!replyText.trim() || sending || replyError === "full")
+                      ? "#bbb"
+                      : "white",
                     fontSize: 14,
                     fontWeight: 700,
                     fontFamily: "var(--font-geist-sans), sans-serif",
-                    cursor: !replyText.trim() ? "default" : "pointer",
+                    cursor: (!replyText.trim() || sending || replyError === "full")
+                      ? "default"
+                      : "pointer",
                     touchAction: "manipulation",
                   }}
                 >
-                  보내기
+                  {sending ? "보내는 중..." : "보내기"}
                 </button>
               </div>
             </div>
