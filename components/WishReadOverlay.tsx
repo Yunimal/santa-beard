@@ -6,9 +6,16 @@ import { PaperLines } from "./LetterOverlay";
 import { CrisisOverlay } from "./CrisisOverlay";
 
 type AnimState = "entering" | "floating" | "flying" | "dismissing" | "gone";
-type ReplyError = "full" | "retry" | "abusive" | "crisis" | null;
+type ReplyError = "full" | "retry" | "abusive" | "crisis" | "daily_limit" | null;
+type ReportFlow = null | "selecting" | "submitting" | "reported";
 
 const MAX_REPLY = 100;
+
+const REPORT_REASONS = [
+  { value: "abusive",      label: "욕설·불쾌한 내용" },
+  { value: "personal_info", label: "개인정보 노출" },
+  { value: "etc",          label: "기타" },
+] as const;
 
 export function WishReadOverlay() {
   const phase           = useGameStore((s) => s.phase);
@@ -23,6 +30,8 @@ export function WishReadOverlay() {
   const [replyText, setReplyText] = useState("");
   const [sending, setSending]     = useState(false);
   const [replyError, setReplyError] = useState<ReplyError>(null);
+  const [reportFlow, setReportFlow] = useState<ReportFlow>(null);
+  const [selectedReason, setSelectedReason] = useState("");
   const dismissFiredRef = useRef(false);
   const textareaRef     = useRef<HTMLTextAreaElement>(null);
 
@@ -63,23 +72,48 @@ export function WishReadOverlay() {
     return "none";
   };
 
-  const handleDismiss = () => {
-    if (dismissFiredRef.current || sending) return;
+  const triggerDismiss = () => {
+    if (dismissFiredRef.current) return;
     dismissFiredRef.current = true;
-    setAnimState("dismissing");
 
-    // 예약 해제 fire-and-forget (실패해도 연출은 그대로 진행)
-    const deviceId     = getDeviceId();
     const targetWishId = selectedWish?.id;
     if (targetWishId) {
       fetch("/api/release", {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ device_id: deviceId, target_wish_id: targetWishId }),
+        body:    JSON.stringify({ device_id: getDeviceId(), target_wish_id: targetWishId }),
       }).catch(() => {});
     }
 
-    setTimeout(() => { dismissWish(); }, 700);
+    setAnimState("dismissing");
+    setTimeout(() => dismissWish(), 700);
+  };
+
+  const handleDismiss = () => {
+    if (sending) return;
+    triggerDismiss();
+  };
+
+  const handleReport = async (reason: string) => {
+    const targetWishId = selectedWish?.id;
+    if (!targetWishId) { setReportFlow(null); return; }
+
+    setReportFlow("submitting");
+    try {
+      await fetch("/api/reports", {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify({
+          device_id:   getDeviceId(),
+          target_type: "wish",
+          target_id:   targetWishId,
+          reason,
+        }),
+      });
+    } catch {}
+
+    setReportFlow("reported");
+    setTimeout(() => triggerDismiss(), 1500);
   };
 
   const handleSendReply = async () => {
@@ -115,6 +149,10 @@ export function WishReadOverlay() {
         if (data.error === "full") {
           setReplyError("full");
           setTimeout(() => { advanceToFinish(); }, 2000);
+        } else if (res.status === 429 && data.error === "daily_limit") {
+          setSending(false);
+          setReplyError("daily_limit");
+          setTimeout(() => { advanceToFinish(); }, 2500);
         } else if (res.status === 422 && data.error === "abusive") {
           setSending(false);
           setReplyError("abusive");
@@ -226,9 +264,11 @@ export function WishReadOverlay() {
             >
               {replyError === "full"
                 ? "앗, 다른 산타들이 먼저 답장을 다 채웠어요"
-                : replyError === "abusive"
-                  ? "산타가 전할 수 없는 답장이에요. 따뜻한 말로 다시 써주세요."
-                  : "산타가 잠깐 자리를 비웠어요. 다시 보내주세요"}
+                : replyError === "daily_limit"
+                  ? "오늘은 산타 수염이 너무 아파요. 내일 다시 와주세요"
+                  : replyError === "abusive"
+                    ? "산타가 전할 수 없는 답장이에요. 따뜻한 말로 다시 써주세요."
+                    : "산타가 잠깐 자리를 비웠어요. 다시 보내주세요"}
             </p>
           )}
 
@@ -244,7 +284,7 @@ export function WishReadOverlay() {
                 }}
                 placeholder="따뜻한 한 마디를 남겨주세요"
                 rows={3}
-                disabled={sending || replyError === "full"}
+                disabled={sending || replyError === "full" || replyError === "daily_limit"}
                 style={{
                   width: "100%",
                   resize: "none",
@@ -282,21 +322,21 @@ export function WishReadOverlay() {
                 </span>
                 <button
                   onClick={handleSendReply}
-                  disabled={!replyText.trim() || sending || replyError === "full"}
+                  disabled={!replyText.trim() || sending || replyError === "full" || replyError === "daily_limit"}
                   style={{
                     padding: "9px 22px",
                     borderRadius: 20,
                     border: "none",
-                    background: (!replyText.trim() || sending || replyError === "full")
+                    background: (!replyText.trim() || sending || replyError === "full" || replyError === "daily_limit")
                       ? "rgba(0,0,0,0.08)"
                       : "#c0392b",
-                    color: (!replyText.trim() || sending || replyError === "full")
+                    color: (!replyText.trim() || sending || replyError === "full" || replyError === "daily_limit")
                       ? "#bbb"
                       : "white",
                     fontSize: 14,
                     fontWeight: 700,
                     fontFamily: "var(--font-geist-sans), sans-serif",
-                    cursor: (!replyText.trim() || sending || replyError === "full")
+                    cursor: (!replyText.trim() || sending || replyError === "full" || replyError === "daily_limit")
                       ? "default"
                       : "pointer",
                     touchAction: "manipulation",
@@ -308,45 +348,158 @@ export function WishReadOverlay() {
             </div>
           )}
 
-          {/* 버튼 두 개 (reading phase) */}
+          {/* 버튼 영역 (reading phase) */}
           {phase === "reading" && (
-            <div style={{ display: "flex", gap: 10 }}>
-              <button
-                onClick={startReplying}
-                style={{
-                  flex: 1,
-                  padding: "11px 0",
-                  borderRadius: 20,
-                  border: "none",
-                  background: "#c0392b",
-                  color: "white",
-                  fontSize: 14,
-                  fontWeight: 700,
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  cursor: "pointer",
-                  touchAction: "manipulation",
-                }}
-              >
-                답장 보내기
-              </button>
-              <button
-                onClick={handleDismiss}
-                style={{
-                  flex: 1,
-                  padding: "11px 0",
-                  borderRadius: 20,
-                  border: "1.5px solid rgba(165,140,100,0.4)",
-                  background: "transparent",
-                  color: "#7a5c3f",
-                  fontSize: 14,
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  cursor: "pointer",
-                  touchAction: "manipulation",
-                }}
-              >
-                내려놓기
-              </button>
-            </div>
+            <>
+              {/* 신고 완료 */}
+              {reportFlow === "reported" && (
+                <p
+                  style={{
+                    textAlign: "center",
+                    fontSize: 14,
+                    color: "#7a5c3f",
+                    margin: 0,
+                    fontFamily: "var(--font-geist-sans), sans-serif",
+                  }}
+                >
+                  신고했어요. 산타가 확인할게요
+                </p>
+              )}
+
+              {/* 신고 이유 선택 */}
+              {(reportFlow === "selecting" || reportFlow === "submitting") && (
+                <div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 14 }}>
+                    {REPORT_REASONS.map((r) => (
+                      <button
+                        key={r.value}
+                        onClick={() => setSelectedReason(r.value)}
+                        disabled={reportFlow === "submitting"}
+                        style={{
+                          padding: "9px 14px",
+                          borderRadius: 10,
+                          border: selectedReason === r.value
+                            ? "1.5px solid rgba(165,140,100,0.7)"
+                            : "1.5px solid rgba(165,140,100,0.25)",
+                          background: selectedReason === r.value
+                            ? "rgba(165,140,100,0.1)"
+                            : "transparent",
+                          color: "#5a3e2b",
+                          fontSize: 13,
+                          fontFamily: "var(--font-geist-sans), sans-serif",
+                          cursor: reportFlow === "submitting" ? "default" : "pointer",
+                          textAlign: "left",
+                          touchAction: "manipulation",
+                        }}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ display: "flex", gap: 10 }}>
+                    <button
+                      onClick={() => handleReport(selectedReason)}
+                      disabled={!selectedReason || reportFlow === "submitting"}
+                      style={{
+                        flex: 1,
+                        padding: "11px 0",
+                        borderRadius: 20,
+                        border: "none",
+                        background: (!selectedReason || reportFlow === "submitting")
+                          ? "rgba(0,0,0,0.08)"
+                          : "#c0392b",
+                        color: (!selectedReason || reportFlow === "submitting") ? "#bbb" : "white",
+                        fontSize: 14,
+                        fontWeight: 700,
+                        fontFamily: "var(--font-geist-sans), sans-serif",
+                        cursor: (!selectedReason || reportFlow === "submitting") ? "default" : "pointer",
+                        touchAction: "manipulation",
+                      }}
+                    >
+                      {reportFlow === "submitting" ? "신고 중..." : "신고하기"}
+                    </button>
+                    <button
+                      onClick={() => { setReportFlow(null); setSelectedReason(""); }}
+                      disabled={reportFlow === "submitting"}
+                      style={{
+                        flex: 1,
+                        padding: "11px 0",
+                        borderRadius: 20,
+                        border: "1.5px solid rgba(165,140,100,0.4)",
+                        background: "transparent",
+                        color: "#7a5c3f",
+                        fontSize: 14,
+                        fontFamily: "var(--font-geist-sans), sans-serif",
+                        cursor: reportFlow === "submitting" ? "default" : "pointer",
+                        touchAction: "manipulation",
+                      }}
+                    >
+                      취소
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* 기본 버튼 + 작은 신고 */}
+              {reportFlow === null && (
+                <>
+                  <div style={{ display: "flex", gap: 10 }}>
+                    <button
+                      onClick={startReplying}
+                      style={{
+                        flex: 1,
+                        padding: "11px 0",
+                        borderRadius: 20,
+                        border: "none",
+                        background: "#c0392b",
+                        color: "white",
+                        fontSize: 14,
+                        fontWeight: 700,
+                        fontFamily: "var(--font-geist-sans), sans-serif",
+                        cursor: "pointer",
+                        touchAction: "manipulation",
+                      }}
+                    >
+                      답장 보내기
+                    </button>
+                    <button
+                      onClick={handleDismiss}
+                      style={{
+                        flex: 1,
+                        padding: "11px 0",
+                        borderRadius: 20,
+                        border: "1.5px solid rgba(165,140,100,0.4)",
+                        background: "transparent",
+                        color: "#7a5c3f",
+                        fontSize: 14,
+                        fontFamily: "var(--font-geist-sans), sans-serif",
+                        cursor: "pointer",
+                        touchAction: "manipulation",
+                      }}
+                    >
+                      내려놓기
+                    </button>
+                  </div>
+                  <div style={{ textAlign: "center", marginTop: 10 }}>
+                    <button
+                      onClick={() => setReportFlow("selecting")}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        padding: "2px 8px",
+                        fontSize: 11,
+                        color: "rgba(100,80,60,0.38)",
+                        fontFamily: "var(--font-geist-sans), sans-serif",
+                        cursor: "pointer",
+                        touchAction: "manipulation",
+                      }}
+                    >
+                      신고
+                    </button>
+                  </div>
+                </>
+              )}
+            </>
           )}
         </div>
       </div>

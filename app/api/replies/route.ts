@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabaseServer';
 import { checkSafety } from '@/lib/analyzeWish';
+import { checkReplyLimit } from '@/lib/rateLimits';
 import { NextRequest, NextResponse } from 'next/server';
 
 export async function POST(req: NextRequest) {
@@ -18,6 +19,12 @@ export async function POST(req: NextRequest) {
   }
   if (typeof my_wish_id !== 'number' || typeof target_wish_id !== 'number') {
     return NextResponse.json({ error: 'invalid' }, { status: 400 });
+  }
+
+  // 하루 답장 제한 (device_id 기준 30개, 한국 시간 자정 기준)
+  const limitReached = await checkReplyLimit(device_id);
+  if (limitReached) {
+    return NextResponse.json({ error: 'daily_limit' }, { status: 429 });
   }
 
   // 안전 검사

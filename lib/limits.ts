@@ -1,0 +1,6 @@
+export const LIMITS = {
+  DEVICE_WISHES_PER_DAY:  10,
+  DEVICE_REPLIES_PER_DAY: 30,
+  IP_WISHES_PER_DAY:      30,
+  REPORT_BLOCK_THRESHOLD: 2,
+} as const;

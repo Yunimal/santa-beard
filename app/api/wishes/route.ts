@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabaseServer';
 import { analyzeWish } from '@/lib/analyzeWish';
+import { checkWishLimits, getClientIp } from '@/lib/rateLimits';
 import { NextRequest, NextResponse } from 'next/server';
 
 export async function POST(req: NextRequest) {
@@ -37,6 +38,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
   }
 
+  // 하루 소원 제한 (device_id: 10개, IP: 30개, 한국 시간 자정 기준)
+  const ip = getClientIp(req);
+  const dailyLimitHit = await checkWishLimits(device_id, ip);
+  if (dailyLimitHit) {
+    return NextResponse.json({ error: 'daily_limit' }, { status: 429 });
+  }
+
   // AI 분석 (안전 검사 포함)
   const { thickness, curl, wish_type, safety } = await analyzeWish(text.trim());
 
@@ -49,7 +57,7 @@ export async function POST(req: NextRequest) {
 
   const { data: wish, error: insertErr } = await supabase
     .from('wishes')
-    .insert({ text: text.trim(), device_id, thickness, curl, reply_color, status })
+    .insert({ text: text.trim(), device_id, thickness, curl, reply_color, status, ip })
     .select('id, owner_token, thickness, curl')
     .single();
 

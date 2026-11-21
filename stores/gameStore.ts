@@ -43,6 +43,7 @@ interface GameState {
   wishType: string | null;
   wishApiError: boolean;
   wishAbusive: boolean;
+  wishDailyLimit: boolean;
   noMatchAvailable: boolean;
 
   // 답장 결과 (서버 응답)
@@ -81,6 +82,7 @@ interface GameState {
   triggerCrisis: () => void;
   setWishAbusive: () => void;
   clearWishAbusive: () => void;
+  setWishDailyLimit: () => void;
   setReplyResult: (brightnessIncrease: number, replyColor: string) => void;
 
   // 재방문
@@ -109,6 +111,7 @@ export const useGameStore = create<GameState>((set) => ({
   wishType: null,
   wishApiError: false,
   wishAbusive: false,
+  wishDailyLimit: false,
   noMatchAvailable: false,
   brightnessIncrease: null,
   replyColor: null,
@@ -126,7 +129,7 @@ export const useGameStore = create<GameState>((set) => ({
     phase: "intro", wish: "", mountKey: s.mountKey + 1, landingKey: 0,
     selectedFloorPos: null, selectedWish: null, strandDismissed: false,
     wishId: null, ownerToken: null, thickPct: null, curlPct: null, wishType: null,
-    wishApiError: false, wishAbusive: false, noMatchAvailable: false,
+    wishApiError: false, wishAbusive: false, wishDailyLimit: false, noMatchAvailable: false,
     brightnessIncrease: null, replyColor: null, myWishReplied: false,
     myWishes: [], readingMyWish: null, readReplyIds: [],
   })),
@@ -146,7 +149,7 @@ export const useGameStore = create<GameState>((set) => ({
     phase: "writing", wish: "", selectedWish: null, selectedFloorPos: null,
     strandDismissed: false, mountKey: s.mountKey + 1,
     wishId: null, ownerToken: null, thickPct: null, curlPct: null, wishType: null,
-    wishApiError: false, wishAbusive: false, noMatchAvailable: false,
+    wishApiError: false, wishAbusive: false, wishDailyLimit: false, noMatchAvailable: false,
     brightnessIncrease: null, replyColor: null, myWishReplied: false,
     myWishes: [], readingMyWish: null,
   })),
@@ -158,6 +161,7 @@ export const useGameStore = create<GameState>((set) => ({
   triggerCrisis:     () => set({ phase: "crisis" }),
   setWishAbusive:    () => set((s) => ({ phase: "writing", wishAbusive: true, mountKey: s.mountKey + 1 })),
   clearWishAbusive:  () => set({ wishAbusive: false }),
+  setWishDailyLimit: () => set((s) => ({ phase: "writing", wishDailyLimit: true, mountKey: s.mountKey + 1 })),
   setReplyResult:  (brightnessIncrease, replyColor) =>
     set({ brightnessIncrease, replyColor, myWishReplied: true }),
 

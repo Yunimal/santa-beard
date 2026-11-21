@@ -253,6 +253,7 @@ export function BeardFloor() {
   const myWishReplied       = useGameStore(s => s.myWishReplied);
   const myWishes            = useGameStore(s => s.myWishes);
   const readReplyIds        = useGameStore(s => s.readReplyIds);
+  const readingMyWish       = useGameStore(s => s.readingMyWish);
   const openMyWishReply     = useGameStore(s => s.openMyWishReply);
 
   // 서버 데이터 상태
@@ -787,7 +788,7 @@ export function BeardFloor() {
               rotation={euler}
               scale={[s, s, s]}
             />
-            {wish.reply_count > 0 && (
+            {wish.reply_count > 0 && readingMyWish?.id !== wish.id && (
               <Html
                 position={[pd.x, FLOOR_WORLD_Y + pd.yOff + 0.38, pd.z]}
                 center

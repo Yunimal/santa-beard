@@ -1,8 +1,16 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useGameStore } from "@/stores/gameStore";
-import { markReplyRead } from "@/lib/deviceId";
+import { getDeviceId, markReplyRead } from "@/lib/deviceId";
 import { PaperLines } from "./LetterOverlay";
+
+type ReplyReportFlow = null | "selecting" | "submitting";
+
+const REPORT_REASONS = [
+  { value: "abusive",       label: "욕설·불쾌한 내용" },
+  { value: "personal_info", label: "개인정보 노출" },
+  { value: "etc",           label: "기타" },
+] as const;
 
 function Toast({ message }: { message: string }) {
   return (
@@ -50,6 +58,10 @@ export function ReplyLetterOverlay() {
   const [toast, setToast]         = useState<string | null>(null);
   const [visible, setVisible]     = useState(false);
 
+  const [reportedReplyIds, setReportedReplyIds] = useState<number[]>([]);
+  const [replyReportFlow, setReplyReportFlow] = useState<ReplyReportFlow>(null);
+  const [selectedReportReason, setSelectedReportReason] = useState("");
+
   useEffect(() => {
     if (!readingMyWish) {
       setVisible(false);
@@ -57,6 +69,9 @@ export function ReplyLetterOverlay() {
     }
     setPage(0);
     setDoneReading(false);
+    setReportedReplyIds([]);
+    setReplyReportFlow(null);
+    setSelectedReportReason("");
     const t = setTimeout(() => setVisible(true), 60);
     return () => clearTimeout(t);
   }, [readingMyWish]);
@@ -71,8 +86,10 @@ export function ReplyLetterOverlay() {
 
   const replies = readingMyWish.replies;
   const hasReplies = replies.length > 0;
-  const currentReply = replies[page];
-  const isLastPage = page >= replies.length - 1;
+
+  const visibleReplies = replies.filter((r) => !reportedReplyIds.includes(r.id));
+  const currentReply = visibleReplies[page];
+  const isLastPage = page >= visibleReplies.length - 1;
 
   const handleNext = () => {
     if (currentReply) {
@@ -97,6 +114,37 @@ export function ReplyLetterOverlay() {
       closeMyWishReply();
       restartFromWriting();
     }, 300);
+  };
+
+  const handleReportReply = async (reason: string) => {
+    if (!currentReply) return;
+    setReplyReportFlow("submitting");
+
+    try {
+      await fetch("/api/reports", {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify({
+          device_id:   getDeviceId(),
+          target_type: "reply",
+          target_id:   currentReply.id,
+          reason,
+        }),
+      });
+    } catch {}
+
+    const newReportedIds = [...reportedReplyIds, currentReply.id];
+    const newVisible = replies.filter((r) => !newReportedIds.includes(r.id));
+
+    setReportedReplyIds(newReportedIds);
+    setReplyReportFlow(null);
+    setSelectedReportReason("");
+
+    if (newVisible.length === 0) {
+      setDoneReading(true);
+    } else if (page >= newVisible.length) {
+      setPage(newVisible.length - 1);
+    }
   };
 
   const MyWishHeader = () => (
@@ -186,7 +234,7 @@ export function ReplyLetterOverlay() {
                   whiteSpace: "pre-line",
                 }}
               >
-                {currentReply.text}
+                {currentReply?.text}
               </p>
 
               {/* 보낸 사람 */}
@@ -199,38 +247,133 @@ export function ReplyLetterOverlay() {
                   fontFamily: "var(--font-geist-sans), sans-serif",
                 }}
               >
-                수염 No.{currentReply.from_wish_id}의 주인으로부터
+                수염 No.{currentReply?.from_wish_id}의 주인으로부터
               </p>
 
-              {/* 페이지 + 다음 버튼 */}
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span
-                  style={{
-                    fontSize: 12,
-                    color: "#b09070",
-                    fontFamily: "var(--font-geist-sans), sans-serif",
-                  }}
-                >
-                  {page + 1} / {replies.length}
-                </span>
-                <button
-                  onClick={handleNext}
-                  style={{
-                    padding: "9px 22px",
-                    borderRadius: 20,
-                    border: "none",
-                    background: "#c0392b",
-                    color: "white",
-                    fontSize: 14,
-                    fontWeight: 700,
-                    fontFamily: "var(--font-geist-sans), sans-serif",
-                    cursor: "pointer",
-                    touchAction: "manipulation",
-                  }}
-                >
-                  {isLastPage ? "다 읽었어요" : "다음"}
-                </button>
-              </div>
+              {/* 신고 이유 선택 */}
+              {(replyReportFlow === "selecting" || replyReportFlow === "submitting") && (
+                <div style={{ marginBottom: 14 }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 14 }}>
+                    {REPORT_REASONS.map((r) => (
+                      <button
+                        key={r.value}
+                        onClick={() => setSelectedReportReason(r.value)}
+                        disabled={replyReportFlow === "submitting"}
+                        style={{
+                          padding: "9px 14px",
+                          borderRadius: 10,
+                          border: selectedReportReason === r.value
+                            ? "1.5px solid rgba(165,140,100,0.7)"
+                            : "1.5px solid rgba(165,140,100,0.25)",
+                          background: selectedReportReason === r.value
+                            ? "rgba(165,140,100,0.1)"
+                            : "transparent",
+                          color: "#5a3e2b",
+                          fontSize: 13,
+                          fontFamily: "var(--font-geist-sans), sans-serif",
+                          cursor: replyReportFlow === "submitting" ? "default" : "pointer",
+                          textAlign: "left",
+                          touchAction: "manipulation",
+                        }}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ display: "flex", gap: 10 }}>
+                    <button
+                      onClick={() => handleReportReply(selectedReportReason)}
+                      disabled={!selectedReportReason || replyReportFlow === "submitting"}
+                      style={{
+                        flex: 1,
+                        padding: "9px 0",
+                        borderRadius: 20,
+                        border: "none",
+                        background: (!selectedReportReason || replyReportFlow === "submitting")
+                          ? "rgba(0,0,0,0.08)"
+                          : "#c0392b",
+                        color: (!selectedReportReason || replyReportFlow === "submitting") ? "#bbb" : "white",
+                        fontSize: 13,
+                        fontWeight: 700,
+                        fontFamily: "var(--font-geist-sans), sans-serif",
+                        cursor: (!selectedReportReason || replyReportFlow === "submitting") ? "default" : "pointer",
+                        touchAction: "manipulation",
+                      }}
+                    >
+                      {replyReportFlow === "submitting" ? "신고 중..." : "신고하기"}
+                    </button>
+                    <button
+                      onClick={() => { setReplyReportFlow(null); setSelectedReportReason(""); }}
+                      disabled={replyReportFlow === "submitting"}
+                      style={{
+                        flex: 1,
+                        padding: "9px 0",
+                        borderRadius: 20,
+                        border: "1.5px solid rgba(165,140,100,0.4)",
+                        background: "transparent",
+                        color: "#7a5c3f",
+                        fontSize: 13,
+                        fontFamily: "var(--font-geist-sans), sans-serif",
+                        cursor: replyReportFlow === "submitting" ? "default" : "pointer",
+                        touchAction: "manipulation",
+                      }}
+                    >
+                      취소
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* 페이지 + 다음 버튼 + 신고 */}
+              {replyReportFlow === null && (
+                <>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span
+                      style={{
+                        fontSize: 12,
+                        color: "#b09070",
+                        fontFamily: "var(--font-geist-sans), sans-serif",
+                      }}
+                    >
+                      {page + 1} / {visibleReplies.length}
+                    </span>
+                    <button
+                      onClick={handleNext}
+                      style={{
+                        padding: "9px 22px",
+                        borderRadius: 20,
+                        border: "none",
+                        background: "#c0392b",
+                        color: "white",
+                        fontSize: 14,
+                        fontWeight: 700,
+                        fontFamily: "var(--font-geist-sans), sans-serif",
+                        cursor: "pointer",
+                        touchAction: "manipulation",
+                      }}
+                    >
+                      {isLastPage ? "다 읽었어요" : "다음"}
+                    </button>
+                  </div>
+                  <div style={{ textAlign: "center", marginTop: 8 }}>
+                    <button
+                      onClick={() => setReplyReportFlow("selecting")}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        padding: "2px 8px",
+                        fontSize: 11,
+                        color: "rgba(100,80,60,0.38)",
+                        fontFamily: "var(--font-geist-sans), sans-serif",
+                        cursor: "pointer",
+                        touchAction: "manipulation",
+                      }}
+                    >
+                      신고
+                    </button>
+                  </div>
+                </>
+              )}
             </>
           ) : !doneReading && !hasReplies ? (
             <>

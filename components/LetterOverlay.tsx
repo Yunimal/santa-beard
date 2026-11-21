@@ -70,9 +70,10 @@ function WritingContent({
   onSend: () => void;
   apiPending: boolean;
 }) {
-  const wishApiError  = useGameStore((s) => s.wishApiError);
-  const wishAbusive   = useGameStore((s) => s.wishAbusive);
-  const clearApiError = useGameStore((s) => s.clearApiError);
+  const wishApiError    = useGameStore((s) => s.wishApiError);
+  const wishAbusive     = useGameStore((s) => s.wishAbusive);
+  const wishDailyLimit  = useGameStore((s) => s.wishDailyLimit);
+  const clearApiError   = useGameStore((s) => s.clearApiError);
   const clearWishAbusive = useGameStore((s) => s.clearWishAbusive);
 
   const MAX = 60;
@@ -106,7 +107,18 @@ function WritingContent({
           산타가 받을 수 없는 소원이에요. 다른 소원을 적어주세요.
         </p>
       )}
-      {wishApiError && !wishAbusive && (
+      {wishDailyLimit && !wishAbusive && (
+        <p style={{
+          fontSize: 12,
+          color: "#c0392b",
+          margin: "0 0 10px",
+          textAlign: "center",
+          fontFamily: "inherit",
+        }}>
+          오늘은 산타 수염이 너무 아파요. 내일 다시 와주세요.
+        </p>
+      )}
+      {wishApiError && !wishAbusive && !wishDailyLimit && (
         <p style={{
           fontSize: 12,
           color: "#c0392b",
@@ -288,6 +300,10 @@ export function LetterOverlay() {
 
       if (res.status === 422 && data.error === 'abusive') {
         useGameStore.getState().setWishAbusive();
+        return;
+      }
+      if (res.status === 429 && data.error === 'daily_limit') {
+        useGameStore.getState().setWishDailyLimit();
         return;
       }
       if (!res.ok) throw new Error(res.status.toString());
