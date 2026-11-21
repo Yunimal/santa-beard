@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useGameStore } from "@/stores/gameStore";
+import { getDeviceId, saveMyWish } from "@/lib/deviceId";
 
 type AnimState = "entering" | "floating" | "shaking" | "sending" | "gone";
 
@@ -62,14 +63,20 @@ function WritingContent({
   text,
   onChange,
   onSend,
+  apiPending,
 }: {
   text: string;
   onChange: (v: string) => void;
   onSend: () => void;
+  apiPending: boolean;
 }) {
+  const wishApiError = useGameStore((s) => s.wishApiError);
+  const clearApiError = useGameStore((s) => s.clearApiError);
+
   const MAX = 60;
   const remaining = MAX - text.length;
   const empty = !text.trim();
+  const disabled = empty || apiPending;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
@@ -86,12 +93,27 @@ function WritingContent({
         산타의 수염과 맞바꿀<br />소원을 적어주세요
       </p>
 
+      {wishApiError && (
+        <p style={{
+          fontSize: 12,
+          color: "#c0392b",
+          margin: "0 0 10px",
+          textAlign: "center",
+          fontFamily: "inherit",
+        }}>
+          산타가 잠깐 자리를 비웠어요. 다시 보내주세요.
+        </p>
+      )}
+
       {/* 편지지 위에 바로 쓰는 느낌 */}
       <input
         type="text"
         value={text}
-        onChange={(e) => onChange(e.target.value.slice(0, MAX))}
-        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (!empty) onSend(); } }}
+        onChange={(e) => {
+          if (wishApiError) clearApiError();
+          onChange(e.target.value.slice(0, MAX));
+        }}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (!disabled) onSend(); } }}
         placeholder="소원을 적어주세요"
         style={{
           display: "block",
@@ -130,17 +152,17 @@ function WritingContent({
         </span>
         <button
           onClick={onSend}
-          disabled={empty}
+          disabled={disabled}
           style={{
             padding: "9px 22px",
             borderRadius: 20,
             border: "none",
-            background: empty ? "rgba(0,0,0,0.08)" : "#c0392b",
-            color: empty ? "#bbb" : "white",
+            background: disabled ? "rgba(0,0,0,0.08)" : "#c0392b",
+            color: disabled ? "#bbb" : "white",
             fontSize: 14,
             fontFamily: "var(--font-geist-sans), sans-serif",
             fontWeight: 700,
-            cursor: empty ? "default" : "pointer",
+            cursor: disabled ? "default" : "pointer",
             transition: "background 0.2s",
             touchAction: "manipulation",
           }}
@@ -164,7 +186,12 @@ export function LetterOverlay() {
     () => useGameStore.getState().phase === "writing" ? "writing" : "intro"
   );
   const [contentVisible, setContentVisible] = useState(true);
-  const [text, setText] = useState("");
+  // API 실패 후 리마운트 시 이전에 입력한 소원 텍스트 복원
+  const [text, setText] = useState(() => {
+    const { wishApiError, wish } = useGameStore.getState();
+    return wishApiError ? wish : "";
+  });
+  const [apiPending, setApiPending] = useState(false);
 
   const shakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -212,9 +239,34 @@ export function LetterOverlay() {
     applyShake();
   }, [shakeCount, applyShake]);
 
-  const handleSend = () => {
-    if (!text.trim()) return;
-    submitWish(text.trim());
+  const handleSend = async () => {
+    if (!text.trim() || apiPending) return;
+    setApiPending(true);
+
+    const wishText = text.trim();
+    submitWish(wishText); // 애니메이션 즉시 시작, 서버 응답 기다리는 동안 병렬 진행
+
+    const deviceId = getDeviceId();
+    try {
+      const res = await fetch("/api/wishes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: wishText, device_id: deviceId }),
+      });
+      if (!res.ok) throw new Error(res.status.toString());
+      const data = await res.json() as {
+        id: number; owner_token: string;
+        thickness: number; curl: number;
+        thickPct: number; curlPct: number;
+      };
+      useGameStore.getState().setWishResult(data.id, data.owner_token, data.thickness, data.curl, data.thickPct, data.curlPct);
+      saveMyWish(data.id, data.owner_token);
+    } catch {
+      // 에러 시 편지 복귀 (mountKey 증가 → 리마운트)
+      useGameStore.getState().revertToWriting();
+    } finally {
+      setApiPending(false);
+    }
   };
 
   if (animState === "gone") return null;
@@ -281,6 +333,7 @@ export function LetterOverlay() {
               text={text}
               onChange={setText}
               onSend={handleSend}
+              apiPending={apiPending}
             />
           )}
         </div>

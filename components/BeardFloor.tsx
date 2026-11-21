@@ -1,16 +1,18 @@
 "use client";
-import { useMemo, useRef, useEffect } from "react";
+import { useMemo, useRef, useEffect, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useControls } from "leva";
 import * as THREE from "three";
 import { buildFallingStrandGeo } from "./beardGeometry";
-import { generateFloorData, type FloorStrandDatum } from "./floorData";
+import {
+  seededStrandPos, gaussRand,
+  type FloorStrand, type FloorStrandDatum,
+} from "./floorData";
 import { useGameStore, type GamePhase } from "@/stores/gameStore";
 import { overlayStore } from "@/stores/overlayStore";
-import { pickRandomWish } from "./mockWishes";
+import { getDeviceId } from "@/lib/deviceId";
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
-
 
 export const FLOOR_WORLD_Y = -2.2;
 
@@ -18,10 +20,20 @@ const NUM_BUCKETS    = 8;
 const MAX_PER_BUCKET = 300;
 const MAX_DIM_BUCKET = 60;
 const STRAND_SCALE   = 3;
+const MIN_FLOOR_COUNT = 300; // 진짜 소원이 적으면 장식으로 채움
 
 const CURL_LEVELS = Array.from({ length: NUM_BUCKETS }, (_, i) => i / (NUM_BUCKETS - 1));
 
-// ── 모듈 수준 헬퍼 ─────────────────────────────────────────────────────────────
+interface FloorApiStrand {
+  id: number;
+  thickness: number;
+  curl: number;
+  reply_count: number;
+  replies_given: number;
+  reply_color: string;
+}
+
+// ── 헬퍼 ──────────────────────────────────────────────────────────────────────
 
 function fillInstancedMesh(
   mesh: THREE.InstancedMesh,
@@ -166,11 +178,6 @@ function FloorClickDetector({ worldPos, clickRadius }: {
   const clickRadiusRef = useRef(clickRadius);
   useEffect(() => { clickRadiusRef.current = clickRadius; }, [clickRadius]);
 
-  useEffect(() => {
-    console.log("[FloorClickDetector] 마운트됨 — phase=floor 확인됨");
-    return () => console.log("[FloorClickDetector] 언마운트됨");
-  }, []);
-
   useFrame(() => {
     const v = worldPos.clone().project(camera);
     projRef.current.set(
@@ -181,7 +188,6 @@ function FloorClickDetector({ worldPos, clickRadius }: {
 
   useEffect(() => {
     const canvas = gl.domElement;
-    // pointerdown 시작 위치 추적 (터치 살짝 움직임 허용)
     const tapRef = { x: 0, y: 0, active: false, pointerId: -1 };
 
     const onPointerDown = (e: PointerEvent) => {
@@ -203,7 +209,6 @@ function FloorClickDetector({ worldPos, clickRadius }: {
         tapRef.y = e.clientY;
         tapRef.active = true;
         tapRef.pointerId = e.pointerId;
-        // OrbitControls가 drag를 시작하지 않도록 (beardPicking.ts와 동일한 패턴)
         e.preventDefault();
         e.stopImmediatePropagation();
       } else {
@@ -211,16 +216,15 @@ function FloorClickDetector({ worldPos, clickRadius }: {
       }
     };
 
-    // 10px 이내 움직임은 탭으로 인정
     const onPointerUp = (e: PointerEvent) => {
       if (!tapRef.active || e.pointerId !== tapRef.pointerId) return;
       tapRef.active = false;
       if (Math.hypot(e.clientX - tapRef.x, e.clientY - tapRef.y) <= 10) {
-        useGameStore.getState().openSelectedWish(pickRandomWish());
+        const { selectedWish, openSelectedWish } = useGameStore.getState();
+        if (selectedWish) openSelectedWish(selectedWish);
       }
     };
 
-    // capture:true — OrbitControls(bubble phase)보다 먼저 실행되어 터치 drag 차단
     canvas.addEventListener("pointerdown", onPointerDown, { capture: true });
     canvas.addEventListener("pointerup", onPointerUp);
     return () => {
@@ -239,6 +243,17 @@ export function BeardFloor() {
   const strandDismissed     = useGameStore(s => s.strandDismissed);
   const mountKey            = useGameStore(s => s.mountKey);
   const setSelectedFloorPos = useGameStore(s => s.setSelectedFloorPos);
+  const selectedWish        = useGameStore(s => s.selectedWish);
+  const noMatchAvailable    = useGameStore(s => s.noMatchAvailable);
+  const openSelectedWish    = useGameStore(s => s.openSelectedWish);
+  const setMatchedWish      = useGameStore(s => s.setMatchedWish);
+  const setNoMatch          = useGameStore(s => s.setNoMatch);
+
+  // 서버 데이터 상태
+  const [serverStrands, setServerStrands] = useState<FloorApiStrand[]>([]);
+  const [floorDataLoaded, setFloorDataLoaded] = useState(false);
+  const [detectorEnabled, setDetectorEnabled] = useState(false);
+  const matchCalledRef = useRef(false);
 
   const { floorLenMul, floorThickMul, floorSpread, floorPeakH } = useControls("바닥 수염", {
     floorLenMul:   { value: 1.5,  min: 0.5, max: 4.0,  step: 0.05,  label: "길이 배율" },
@@ -267,12 +282,72 @@ export function BeardFloor() {
     dimColorFloor:    { value: "#bfb8ae",                               label: "floor 일반 수염색" },
   });
 
+  // ── 서버 데이터 페치 (pulled/receipt 단계부터 미리 로드) ──────────────────
+  useEffect(() => {
+    if (floorDataLoaded) return;
+    if (phase !== "pulled" && phase !== "receipt" && phase !== "floor") return;
+    fetch("/api/floor")
+      .then(r => r.ok ? r.json() : Promise.reject(r.status))
+      .then((data: { strands: FloorApiStrand[] }) => {
+        setServerStrands(data.strands ?? []);
+        setFloorDataLoaded(true);
+      })
+      .catch(() => { setFloorDataLoaded(true); }); // 오류 시 장식용만 표시
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
+  // ── 매칭 API (floor 단계 진입 시 1회) ────────────────────────────────────
+  useEffect(() => {
+    if (phase !== "floor" || matchCalledRef.current) return;
+    matchCalledRef.current = true;
+    const { wishId } = useGameStore.getState();
+    const deviceId = getDeviceId();
+    fetch("/api/match", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ device_id: deviceId, my_wish_id: wishId }),
+    })
+      .then(r => r.ok ? r.json() : Promise.reject(r.status))
+      .then((data: { match: { id: number; text: string } | null }) => {
+        if (data.match) {
+          // setMatchedWish: selectedWish만 세팅, phase는 건드리지 않음
+          // 사용자가 빛나는 수염을 직접 탭해야 openSelectedWish → "reading"
+          setMatchedWish({ id: data.match.id, text: data.match.text, displayId: data.match.id });
+        } else {
+          setNoMatch();
+        }
+      })
+      .catch(() => { setNoMatch(); });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
+  // 카메라 전환(1.5s)이 끝난 뒤에만 클릭 판정 활성화
+  useEffect(() => {
+    if (phase !== "floor") {
+      setDetectorEnabled(false);
+      return;
+    }
+    const t = setTimeout(() => setDetectorEnabled(true), 1600);
+    return () => clearTimeout(t);
+  }, [phase]);
+
+  // 소원 또 빌기 시 상태 초기화
+  useEffect(() => {
+    if (mountKey === 0) return;
+    setServerStrands([]);
+    setFloorDataLoaded(false);
+    setDetectorEnabled(false);
+    matchCalledRef.current = false;
+  }, [mountKey]);
+
+  // ── 지오메트리 ────────────────────────────────────────────────────────────
   const geos = useMemo(
     () => CURL_LEVELS.map(c => buildFallingStrandGeo(0.5, c, floorLenMul, floorThickMul)),
     [floorLenMul, floorThickMul],
   );
   useEffect(() => () => { geos.forEach(g => g.dispose()); }, [geos]);
 
+  // ── 소재 ─────────────────────────────────────────────────────────────────
   const normalMat = useMemo(() => new THREE.MeshPhysicalMaterial({
     color: "#f4efe6", roughness: 0.4, metalness: 0,
     clearcoat: 0.4, clearcoatRoughness: 0.3,
@@ -283,6 +358,20 @@ export function BeardFloor() {
     clearcoat: 0.4, clearcoatRoughness: 0.3,
     emissive: new THREE.Color("#e8a050"),
     emissiveIntensity: 0.4,
+  }), []);
+
+  const redMat = useMemo(() => new THREE.MeshPhysicalMaterial({
+    color: "#cc3333", roughness: 0.35, metalness: 0,
+    clearcoat: 0.5, clearcoatRoughness: 0.2,
+    emissive: new THREE.Color("#aa1111"),
+    emissiveIntensity: 0.6,
+  }), []);
+
+  const greenMat = useMemo(() => new THREE.MeshPhysicalMaterial({
+    color: "#33aa44", roughness: 0.35, metalness: 0,
+    clearcoat: 0.5, clearcoatRoughness: 0.2,
+    emissive: new THREE.Color("#116622"),
+    emissiveIntensity: 0.6,
   }), []);
 
   const selectedMat = useMemo(() => {
@@ -297,9 +386,13 @@ export function BeardFloor() {
     return mat;
   }, []);
 
-  useEffect(() => () => { normalMat.dispose(); dimMat.dispose(); selectedMat.dispose(); }, [normalMat, dimMat, selectedMat]);
+  useEffect(() => () => {
+    normalMat.dispose(); dimMat.dispose();
+    redMat.dispose(); greenMat.dispose();
+    selectedMat.dispose();
+  }, [normalMat, dimMat, redMat, greenMat, selectedMat]);
 
-  // 답장 수염 단색 소재 (strand_lit/replied 에서 활성화)
+  // 답장 수염 단색 소재
   const candyData = useMemo(() => {
     const mat = new THREE.MeshPhysicalMaterial({
       roughness: 0.2, metalness: 0,
@@ -316,79 +409,126 @@ export function BeardFloor() {
   type CandyMode = "off" | "flash" | "steady";
   const candyRef = useRef<{ mode: CandyMode; flashProg: number }>({ mode: "off", flashProg: 0 });
 
-  // floor 단계에서 나머지 수염 어둡게 → 선택 수염 대비 강화
+  // ── floor 단계에서 나머지 수염 어둡게 ─────────────────────────────────────
   useEffect(() => {
-    if (phase === "floor") {
-      normalMat.color.set(dimColorFloor);
-      dimMat.color.set(dimColorFloor);
-    } else {
-      normalMat.color.set("#f4efe6");
-      dimMat.color.set("#f4efe6");
-    }
+    const dimC = phase === "floor" ? dimColorFloor : "#f4efe6";
+    normalMat.color.set(dimC);
+    dimMat.color.set(dimC);
   }, [phase, normalMat, dimMat, dimColorFloor]);
 
-  const floorData = useMemo(
-    () => generateFloorData(2000, floorSpread, floorPeakH, floorSpread * floorSpread * 0.89),
-    [floorSpread, floorPeakH],
-  );
+  // ── 서버 데이터 → FloorStrand 배열 변환 (장식용 패딩 포함) ─────────────────
+  const hillWidth = floorSpread * floorSpread * 0.89;
 
-  const { normalBuckets, dimBuckets, selectedDatum, selectedGeoIdx, selectedWorldPos } = useMemo(() => {
-    const total    = floorData.length;
-    const dimCount = Math.floor(total * 0.1);
+  const allFloorStrands = useMemo<FloorStrand[]>(() => {
+    const result: FloorStrand[] = serverStrands.map(s => ({
+      id: s.id,
+      curl: s.curl,
+      thickness: s.thickness,
+      ...seededStrandPos(s.id, floorSpread, floorPeakH, hillWidth),
+      category: s.reply_count > 0
+        ? (s.reply_color === 'green' ? 'green' : 'red')
+        : s.replies_given > 0 ? 'dim' : 'normal',
+    } as FloorStrand));
 
-    const idx = Array.from({ length: total }, (_, i) => i);
-    for (let i = idx.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [idx[i], idx[j]] = [idx[j], idx[i]];
+    // 300개 미만이면 장식용 수염으로 채움 (클릭 불가)
+    const toAdd = Math.max(0, MIN_FLOOR_COUNT - result.length);
+    for (let i = 0; i < toAdd; i++) {
+      const x = gaussRand(floorSpread);
+      const z = gaussRand(floorSpread);
+      const r2v = x * x + z * z;
+      result.push({
+        id: -(i + 1),
+        curl: Math.random(),
+        thickness: Math.random(),
+        x, z,
+        yOff: floorPeakH * Math.exp(-r2v / hillWidth) + Math.random() * 0.02,
+        rotY:  Math.random() * Math.PI * 2,
+        tiltX: (Math.random() - 0.5) * 0.4,
+        tiltZ: (Math.random() - 0.5) * 0.4,
+        category: 'normal',
+      });
     }
 
-    const dimSet = new Set<number>(idx.slice(0, dimCount));
-    const selIdx = idx[dimCount];
-    const sel    = floorData[selIdx];
+    return result;
+  // mountKey 변경 시 장식용 위치 재생성
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverStrands, floorSpread, floorPeakH, hillWidth, mountKey]);
 
-    const nBuckets: FloorStrandDatum[][] = Array.from({ length: NUM_BUCKETS }, () => []);
-    const dBuckets: FloorStrandDatum[][] = Array.from({ length: NUM_BUCKETS }, () => []);
-
-    for (let i = 0; i < total; i++) {
-      if (i === selIdx) continue;
-      const d  = floorData[i];
-      const bi = Math.min(NUM_BUCKETS - 1, Math.floor(d.curl * NUM_BUCKETS));
-      (dimSet.has(i) ? dBuckets : nBuckets)[bi].push(d);
+  // ── 버킷 분류 + 선택 수염 ─────────────────────────────────────────────────
+  const { normalBuckets, dimBuckets, redBuckets, greenBuckets, selectedDatum, selectedGeoIdx, selectedWorldPos } = useMemo(() => {
+    // 선택된 수염: 매칭된 소원 ID로 찾기, 없으면 seeded 위치로 생성
+    let sel: FloorStrand | null = null;
+    if (selectedWish) {
+      const found = allFloorStrands.find(s => s.id === selectedWish.id);
+      sel = found ?? {
+        id: selectedWish.id,
+        curl: 0.5,
+        thickness: 0.5,
+        ...seededStrandPos(selectedWish.id, floorSpread, floorPeakH, hillWidth),
+        category: 'normal' as const,
+      };
     }
 
-    const selWorldPos = new THREE.Vector3(sel.x, FLOOR_WORLD_Y + sel.yOff, sel.z);
-    const selGeoIdx   = Math.min(NUM_BUCKETS - 1, Math.floor(sel.curl * NUM_BUCKETS));
+    const nBuckets: FloorStrand[][] = Array.from({ length: NUM_BUCKETS }, () => []);
+    const dBuckets: FloorStrand[][] = Array.from({ length: NUM_BUCKETS }, () => []);
+    const rBuckets: FloorStrand[][] = Array.from({ length: NUM_BUCKETS }, () => []);
+    const gBuckets: FloorStrand[][] = Array.from({ length: NUM_BUCKETS }, () => []);
+
+    for (const s of allFloorStrands) {
+      if (s.id === sel?.id) continue;
+      const bi = Math.min(NUM_BUCKETS - 1, Math.floor(s.curl * NUM_BUCKETS));
+      if (s.category === 'dim')        dBuckets[bi].push(s);
+      else if (s.category === 'red')   rBuckets[bi].push(s);
+      else if (s.category === 'green') gBuckets[bi].push(s);
+      else                             nBuckets[bi].push(s);
+    }
+
+    const selWorldPos = sel
+      ? new THREE.Vector3(sel.x, FLOOR_WORLD_Y + sel.yOff, sel.z)
+      : new THREE.Vector3(0, FLOOR_WORLD_Y, 0);
+    const selGeoIdx = sel
+      ? Math.min(NUM_BUCKETS - 1, Math.floor(sel.curl * NUM_BUCKETS))
+      : 0;
 
     return {
-      normalBuckets:    nBuckets,
-      dimBuckets:       dBuckets,
-      selectedDatum:    sel,
-      selectedGeoIdx:   selGeoIdx,
+      normalBuckets: nBuckets, dimBuckets: dBuckets,
+      redBuckets: rBuckets, greenBuckets: gBuckets,
+      selectedDatum: sel, selectedGeoIdx: selGeoIdx,
       selectedWorldPos: selWorldPos,
     };
-  // mountKey가 바뀔 때마다 새 회차의 선택 수염을 재추첨
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [floorData, mountKey]);
+  }, [allFloorStrands, selectedWish, floorSpread, floorPeakH, hillWidth]);
 
+  // selectedDatum ref (useFrame 접근용)
+  const selectedDatumRef = useRef<FloorStrand | null>(null);
+  useEffect(() => { selectedDatumRef.current = selectedDatum; }, [selectedDatum]);
+
+  // 카메라 넛지용 위치 갱신
   useEffect(() => {
-    if (phase === "floor") {
+    if (phase === "floor" && selectedDatum) {
       setSelectedFloorPos([selectedWorldPos.x, selectedWorldPos.y, selectedWorldPos.z]);
     }
-  }, [phase, selectedWorldPos, setSelectedFloorPos]);
+  }, [phase, selectedDatum, selectedWorldPos, setSelectedFloorPos]);
 
-  // 글로우 · 파티클 위치: 수염의 평균 떠 있는 높이에 고정
+  // 글로우 위치
   const glowPos = useMemo(
-    () => new THREE.Vector3(selectedWorldPos.x, selectedWorldPos.y + floatBaseY, selectedWorldPos.z),
-    [selectedWorldPos, floatBaseY],
+    () => selectedDatum
+      ? new THREE.Vector3(selectedDatum.x, FLOOR_WORLD_Y + selectedDatum.yOff + floatBaseY, selectedDatum.z)
+      : new THREE.Vector3(0, FLOOR_WORLD_Y + floatBaseY, 0),
+    [selectedDatum, floatBaseY],
   );
 
+  // ── InstancedMesh refs ────────────────────────────────────────────────────
   const normalMeshRefs  = useRef<Array<THREE.InstancedMesh | null>>(Array(NUM_BUCKETS).fill(null));
   const dimMeshRefs     = useRef<Array<THREE.InstancedMesh | null>>(Array(NUM_BUCKETS).fill(null));
+  const redMeshRefs     = useRef<Array<THREE.InstancedMesh | null>>(Array(NUM_BUCKETS).fill(null));
+  const greenMeshRefs   = useRef<Array<THREE.InstancedMesh | null>>(Array(NUM_BUCKETS).fill(null));
   const selectedMeshRef = useRef<THREE.InstancedMesh | null>(null);
 
   useEffect(() => {
     normalMeshRefs.current.forEach((mesh, i) => { if (mesh) mesh.geometry = geos[i]; });
     dimMeshRefs.current.forEach(   (mesh, i) => { if (mesh) mesh.geometry = geos[i]; });
+    redMeshRefs.current.forEach(   (mesh, i) => { if (mesh) mesh.geometry = geos[i]; });
+    greenMeshRefs.current.forEach( (mesh, i) => { if (mesh) mesh.geometry = geos[i]; });
     if (selectedMeshRef.current) selectedMeshRef.current.geometry = geos[selectedGeoIdx];
   }, [geos, selectedGeoIdx]);
 
@@ -406,13 +546,26 @@ export function BeardFloor() {
     });
   }, [dimBuckets]);
 
-  // 선택 수염 floating 애니메이션용 캐시 (매 프레임 object 생성 방지)
+  useEffect(() => {
+    redBuckets.forEach((bucket, bi) => {
+      const mesh = redMeshRefs.current[bi];
+      if (mesh) fillInstancedMesh(mesh, bucket, MAX_DIM_BUCKET);
+    });
+  }, [redBuckets]);
+
+  useEffect(() => {
+    greenBuckets.forEach((bucket, bi) => {
+      const mesh = greenMeshRefs.current[bi];
+      if (mesh) fillInstancedMesh(mesh, bucket, MAX_DIM_BUCKET);
+    });
+  }, [greenBuckets]);
+
+  // ── 선택 수염 애니메이션용 캐시 ───────────────────────────────────────────
   const selAnimRef = useRef({ s: 1, quat: new THREE.Quaternion(), baseY: FLOOR_WORLD_Y, x: 0, z: 0 });
   const m4Ref      = useRef(new THREE.Matrix4());
   const posVecRef  = useRef(new THREE.Vector3());
   const sclVecRef  = useRef(new THREE.Vector3());
 
-  // 상승/훌쩍 애니메이션 state
   type RiseMode = "idle" | "rising" | "risen" | "sniffling" | "gone";
   const riseRef  = useRef<{ mode: RiseMode; progress: number }>({ mode: "idle", progress: 0 });
   const phaseRef = useRef<GamePhase>(phase);
@@ -430,7 +583,7 @@ export function BeardFloor() {
     }
   }, [phase]);
 
-  // strand_lit: 캔디케인 소재로 교체 + 반짝임 시작 (빨강/초록 50% 확률)
+  // strand_lit: 캔디케인 소재로 교체
   useEffect(() => {
     if (phase !== "strand_lit") return;
     const col = Math.random() < 0.5 ? "#cc1111" : "#11aa11";
@@ -446,7 +599,6 @@ export function BeardFloor() {
     riseRef.current = { mode: "sniffling", progress: 0 };
   }, [strandDismissed]);
 
-  // 소원 또 빌기: candy cane, rise 애니메이션, 메시 소재 초기화
   useEffect(() => {
     if (mountKey === 0) return;
     candyRef.current = { mode: "off", flashProg: 0 };
@@ -456,6 +608,7 @@ export function BeardFloor() {
   }, [mountKey, selectedMat]);
 
   useEffect(() => {
+    if (!selectedDatum) return;
     const d = selectedDatum;
     const s = STRAND_SCALE * (0.8 + d.thickness * 0.4);
     const quat = new THREE.Quaternion();
@@ -463,13 +616,12 @@ export function BeardFloor() {
     selAnimRef.current = { s, quat, baseY: FLOOR_WORLD_Y + d.yOff, x: d.x, z: d.z };
   }, [selectedDatum]);
 
-  // 2단계 수염: emissive 맥박 + 위아래 둥둥 + 상승/훌쩍 + 캔디케인
+  // ── 2단계 수염 프레임 애니메이션 ─────────────────────────────────────────
   useFrame(({ clock }, delta) => {
     const t = clock.getElapsedTime();
     const candy = candyRef.current;
 
     if (candy.mode !== "off") {
-      // 캔디케인 활성화: 반짝임 → 조용한 맥박
       if (candy.mode === "flash") {
         candy.flashProg = Math.min(1, candy.flashProg + delta / 0.4);
         candyData.mat.emissiveIntensity = 5.0 + Math.max(0, 1 - candy.flashProg) * 7;
@@ -478,13 +630,19 @@ export function BeardFloor() {
         candyData.mat.emissiveIntensity = 4.5 + 0.5 * Math.sin(t * 2.5);
       }
     } else {
-      // 일반 selectedMat emissive 맥박
       selectedMat.emissive.set("#ffd080");
       selectedMat.emissiveIntensity = emissiveBase + emissivePulseAmp * Math.sin(t * 1.4);
     }
 
     const mesh = selectedMeshRef.current;
     if (!mesh) return;
+
+    // 선택된 수염이 없으면 숨김
+    if (!selectedDatumRef.current) {
+      mesh.count = 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      return;
+    }
 
     const rise = riseRef.current;
 
@@ -529,6 +687,7 @@ export function BeardFloor() {
     mesh.instanceMatrix.needsUpdate = true;
   });
 
+  // ── JSX ──────────────────────────────────────────────────────────────────
   return (
     <group>
       {/* 일반 수염 */}
@@ -540,12 +699,30 @@ export function BeardFloor() {
           raycast={() => null}
         />
       ))}
-      {/* 1단계: 살짝 빛나는 수염 (10%) */}
+      {/* 1단계: replies_given > 0 (은은한 글로우) */}
       {geos.map((geo, i) => (
         <instancedMesh
           key={`d${i}`}
           ref={el => { dimMeshRefs.current[i] = el; }}
           args={[geo, dimMat, MAX_DIM_BUCKET]}
+          raycast={() => null}
+        />
+      ))}
+      {/* 답장받은 수염: 빨강 */}
+      {geos.map((geo, i) => (
+        <instancedMesh
+          key={`r${i}`}
+          ref={el => { redMeshRefs.current[i] = el; }}
+          args={[geo, redMat, MAX_DIM_BUCKET]}
+          raycast={() => null}
+        />
+      ))}
+      {/* 답장받은 수염: 초록 */}
+      {geos.map((geo, i) => (
+        <instancedMesh
+          key={`g${i}`}
+          ref={el => { greenMeshRefs.current[i] = el; }}
+          args={[geo, greenMat, MAX_DIM_BUCKET]}
           raycast={() => null}
         />
       ))}
@@ -555,8 +732,8 @@ export function BeardFloor() {
         args={[geos[selectedGeoIdx], selectedMat, 1]}
         raycast={() => null}
       />
-      {/* floor 단계에서만 글로우 · 파티클 · 클릭 판정 · 조명 활성화 */}
-      {phase === "floor" && (
+      {/* floor 단계 + 매칭된 소원 있을 때 글로우 · 파티클 */}
+      {phase === "floor" && selectedDatum && !noMatchAvailable && (
         <>
           <FloorGlow
             pos={glowPos}
@@ -565,7 +742,6 @@ export function BeardFloor() {
             pulseSpeed={glowPulseSpeed}
           />
           <FloorParticles pos={glowPos} />
-          <FloorClickDetector worldPos={selectedWorldPos} clickRadius={clickRadius} />
           <pointLight
             position={[selectedWorldPos.x, selectedWorldPos.y + 1.8, selectedWorldPos.z]}
             intensity={spotIntensity}
@@ -573,6 +749,10 @@ export function BeardFloor() {
             distance={3.5}
             decay={2}
           />
+          {/* 클릭 판정은 카메라 전환(1.5s) 완료 후에만 활성화 */}
+          {detectorEnabled && (
+            <FloorClickDetector worldPos={selectedWorldPos} clickRadius={clickRadius} />
+          )}
         </>
       )}
     </group>

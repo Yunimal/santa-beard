@@ -251,16 +251,17 @@ export function BeardStrands({
           proxySYVel.current = 0;
           releaseTimer.current = 0;
         } else if (st.pullEndReason === "popped") {
-          // 가닥 모양 랜덤 생성 (서버 연결 전 로컬 랜덤)
-          const thickness = Math.random();
-          const curl      = Math.random();
+          // 서버에서 받은 값 사용, 아직 없으면 랜덤 대체
+          const { wishId, strandThickness: serverThick, strandCurl: serverCurl } = useGameStore.getState();
+          const thickness = wishId !== null ? serverThick : Math.random();
+          const curl      = wishId !== null ? serverCurl  : Math.random();
           const newGeo    = buildFallingStrandGeo(thickness, curl, floorLenMulRef.current, floorThickMulRef.current);
           fallingGeoRef.current = newGeo;
           if (proxyMeshRef.current) proxyMeshRef.current.geometry = newGeo;
           popBounced.current = false;
           proxyOpacityRef.current = 1.0;
           proxyMat.opacity = 1.0;
-          useGameStore.getState().setStrandProps(thickness, curl);
+          if (wishId === null) useGameStore.getState().setStrandProps(thickness, curl);
 
           floatProgressRef.current = 0;
           proxyPhaseRef.current = "popping";

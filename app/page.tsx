@@ -188,6 +188,48 @@ function ReplyBrightnessToast() {
   );
 }
 
+// ── 매칭 없을 때 오버레이 ─────────────────────────────────────────────────────
+function NoMatchOverlay() {
+  const phase            = useGameStore((s) => s.phase);
+  const noMatchAvailable = useGameStore((s) => s.noMatchAvailable);
+  const advanceToFinish  = useGameStore((s) => s.advanceToFinish);
+
+  if (!noMatchAvailable || phase !== "floor") return null;
+
+  return (
+    <div
+      onClick={advanceToFinish}
+      style={{
+        position: "fixed",
+        inset: 0,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        zIndex: 600,
+        cursor: "pointer",
+      }}
+    >
+      <div
+        style={{
+          background: "rgba(255,255,255,0.92)",
+          padding: "20px 32px",
+          borderRadius: 20,
+          fontSize: 15,
+          color: "#5a3e2b",
+          boxShadow: "0 2px 20px rgba(0,0,0,0.1)",
+          textAlign: "center",
+          lineHeight: 1.7,
+          fontFamily: "var(--font-letter), 'Gaegu', cursive",
+          maxWidth: "80vw",
+        }}
+      >
+        아직 바닥에 다른 소원이 없어요.<br />
+        당신이 첫 번째 산타예요!
+      </div>
+    </div>
+  );
+}
+
 // ── 리셋 시 LetterOverlay / WishReadOverlay 를 완전히 리마운트 ───────────────
 function LetterOverlayMounted() {
   const mountKey = useGameStore((s) => s.mountKey);
@@ -543,6 +585,7 @@ export default function Home() {
       <PerfHUDDisplay />
       <LetterOverlayMounted />
       <WishReadOverlayMounted />
+      <NoMatchOverlay />
       <FinishOverlay />
       <PullHint />
       <StrandInfoCard />

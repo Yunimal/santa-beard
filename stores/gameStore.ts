@@ -18,6 +18,14 @@ interface GameState {
   selectedWish: WishItem | null;
   strandDismissed: boolean;
 
+  // 서버에서 받은 소원 정보
+  wishId: number | null;
+  ownerToken: string | null;
+  thickPct: number | null;
+  curlPct: number | null;
+  wishApiError: boolean;
+  noMatchAvailable: boolean;
+
   advanceToWriting: () => void;
   submitWish: (wish: string) => void;
   markPulled: () => void;
@@ -28,6 +36,7 @@ interface GameState {
   setStrandProps: (thickness: number, curl: number) => void;
   triggerLanding: () => void;
   setSelectedFloorPos: (pos: [number, number, number]) => void;
+  setMatchedWish: (wish: WishItem) => void;
   openSelectedWish: (wish: WishItem) => void;
   startReplying: () => void;
   dismissWish: () => void;
@@ -36,6 +45,10 @@ interface GameState {
   sendReply: () => void;
   advanceToFinish: () => void;
   restartFromWriting: () => void;
+  setWishResult: (id: number, ownerToken: string, thickness: number, curl: number, thickPct: number, curlPct: number) => void;
+  revertToWriting: () => void;
+  clearApiError: () => void;
+  setNoMatch: () => void;
 }
 
 export const useGameStore = create<GameState>((set) => ({
@@ -50,17 +63,28 @@ export const useGameStore = create<GameState>((set) => ({
   selectedFloorPos: null,
   selectedWish: null,
   strandDismissed: false,
+  wishId: null,
+  ownerToken: null,
+  thickPct: null,
+  curlPct: null,
+  wishApiError: false,
+  noMatchAvailable: false,
 
   advanceToWriting:  () => set({ phase: "writing" }),
   submitWish:        (wish) => set({ wish, phase: "sent" }),
   markPulled:        () => set((s) => ({ phase: "pulled", pullNumber: s.pullNumber + 1 })),
   advanceToReceipt:  () => set((s) => s.phase === "pulled" ? { phase: "receipt" } : {}),
   advanceToFloor:    () => set((s) => (s.phase === "receipt" || s.phase === "pulled") ? { phase: "floor" } : {}),
-  reset:             () => set((s) => ({ phase: "intro", wish: "", mountKey: s.mountKey + 1, landingKey: 0, selectedFloorPos: null, selectedWish: null, strandDismissed: false })),
+  reset:             () => set((s) => ({
+    phase: "intro", wish: "", mountKey: s.mountKey + 1, landingKey: 0,
+    selectedFloorPos: null, selectedWish: null, strandDismissed: false,
+    wishId: null, ownerToken: null, thickPct: null, curlPct: null, wishApiError: false, noMatchAvailable: false,
+  })),
   triggerShake:      () => set((s) => ({ shakeCount: s.shakeCount + 1 })),
   setStrandProps:    (thickness, curl) => set({ strandThickness: thickness, strandCurl: curl }),
   triggerLanding:    () => set((s) => ({ landingKey: s.landingKey + 1 })),
   setSelectedFloorPos: (pos) => set({ selectedFloorPos: pos }),
+  setMatchedWish:     (wish) => set({ selectedWish: wish }),
   openSelectedWish:   (wish) => set({ phase: "reading", selectedWish: wish }),
   startReplying:      () => set({ phase: "replying" }),
   dismissWish:        () => set({ phase: "finish", strandDismissed: true }),
@@ -69,11 +93,13 @@ export const useGameStore = create<GameState>((set) => ({
   sendReply:          () => set({ phase: "replied" }),
   advanceToFinish:    () => set({ phase: "finish" }),
   restartFromWriting: () => set((s) => ({
-    phase: "writing",
-    wish: "",
-    selectedWish: null,
-    selectedFloorPos: null,
-    strandDismissed: false,
-    mountKey: s.mountKey + 1,
+    phase: "writing", wish: "", selectedWish: null, selectedFloorPos: null,
+    strandDismissed: false, mountKey: s.mountKey + 1,
+    wishId: null, ownerToken: null, thickPct: null, curlPct: null, wishApiError: false, noMatchAvailable: false,
   })),
+  setWishResult: (id, ownerToken, thickness, curl, thickPct, curlPct) =>
+    set({ wishId: id, ownerToken, strandThickness: thickness, strandCurl: curl, thickPct, curlPct }),
+  revertToWriting: () => set((s) => ({ phase: "writing", wishApiError: true, mountKey: s.mountKey + 1 })),
+  clearApiError:   () => set({ wishApiError: false }),
+  setNoMatch:      () => set({ noMatchAvailable: true }),
 }));

@@ -6,6 +6,9 @@ function CardContent() {
   const pullNumber      = useGameStore((s) => s.pullNumber);
   const strandThickness = useGameStore((s) => s.strandThickness);
   const strandCurl      = useGameStore((s) => s.strandCurl);
+  const wishId          = useGameStore((s) => s.wishId);
+  const serverThickPct  = useGameStore((s) => s.thickPct);
+  const serverCurlPct   = useGameStore((s) => s.curlPct);
   const advanceToFloor  = useGameStore((s) => s.advanceToFloor);
 
   const [opacity, setOpacity] = useState(0);
@@ -17,7 +20,8 @@ function CardContent() {
     return () => clearTimeout(t);
   }, []);
 
-  const handleTap = useCallback(() => {
+  const handleTap = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
     if (firedRef.current) return;
     firedRef.current = true;
     setOpacity(0);
@@ -27,19 +31,32 @@ function CardContent() {
     }, 350);
   }, [advanceToFloor]);
 
-  const thickPct   = strandThickness > 0.5
-    ? Math.max(1, Math.round((1 - strandThickness) * 100))
-    : Math.max(1, Math.round(strandThickness * 100));
-  const thickLabel = strandThickness > 0.5
-    ? `굵기 상위 ${thickPct}%`
-    : `굵기 하위 ${thickPct}%`;
+  // 서버 값이 있으면 사용, 없으면 로컬 랜덤 값으로 대체
+  const displayNumber = wishId ?? pullNumber;
 
-  const curlPct   = strandCurl > 0.5
-    ? Math.max(1, Math.round((1 - strandCurl) * 100))
-    : Math.max(1, Math.round(strandCurl * 100));
-  const curlLabel = strandCurl > 0.5
-    ? `곱슬거림 상위 ${curlPct}%`
-    : `곱슬거림 하위 ${curlPct}%`;
+  const thickLabel = (() => {
+    if (serverThickPct !== null) {
+      return serverThickPct <= 50
+        ? `굵기 상위 ${serverThickPct}%`
+        : `굵기 하위 ${100 - serverThickPct}%`;
+    }
+    const pct = strandThickness > 0.5
+      ? Math.max(1, Math.round((1 - strandThickness) * 100))
+      : Math.max(1, Math.round(strandThickness * 100));
+    return strandThickness > 0.5 ? `굵기 상위 ${pct}%` : `굵기 하위 ${pct}%`;
+  })();
+
+  const curlLabel = (() => {
+    if (serverCurlPct !== null) {
+      return serverCurlPct <= 50
+        ? `곱슬거림 상위 ${serverCurlPct}%`
+        : `곱슬거림 하위 ${100 - serverCurlPct}%`;
+    }
+    const pct = strandCurl > 0.5
+      ? Math.max(1, Math.round((1 - strandCurl) * 100))
+      : Math.max(1, Math.round(strandCurl * 100));
+    return strandCurl > 0.5 ? `곱슬거림 상위 ${pct}%` : `곱슬거림 하위 ${pct}%`;
+  })();
 
   return (
     <div
@@ -76,7 +93,7 @@ function CardContent() {
         <div style={{ fontSize: 15, color: "#7a6a55", marginBottom: 8, lineHeight: 1.5 }}>
           당신은 산타의{" "}
           <span style={{ color: "#5a3e2b", fontSize: 18, fontWeight: 400, fontFamily: "inherit" }}>
-            {pullNumber.toLocaleString()}
+            {displayNumber.toLocaleString()}
           </span>
           번째 수염을 뽑았습니다
         </div>
