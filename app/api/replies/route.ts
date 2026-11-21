@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabaseServer';
+import { checkSafety } from '@/lib/analyzeWish';
 import { NextRequest, NextResponse } from 'next/server';
 
 export async function POST(req: NextRequest) {
@@ -17,6 +18,15 @@ export async function POST(req: NextRequest) {
   }
   if (typeof my_wish_id !== 'number' || typeof target_wish_id !== 'number') {
     return NextResponse.json({ error: 'invalid' }, { status: 400 });
+  }
+
+  // 안전 검사
+  const safety = await checkSafety(text.trim());
+  if (safety === 'abusive') {
+    return NextResponse.json({ error: 'abusive' }, { status: 422 });
+  }
+  if (safety === 'crisis') {
+    return NextResponse.json({ error: 'crisis' }, { status: 422 });
   }
 
   const { data, error } = await supabase.rpc('submit_reply', {

@@ -3,9 +3,10 @@ import { useState, useEffect, useRef } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { getDeviceId } from "@/lib/deviceId";
 import { PaperLines } from "./LetterOverlay";
+import { CrisisOverlay } from "./CrisisOverlay";
 
 type AnimState = "entering" | "floating" | "flying" | "dismissing" | "gone";
-type ReplyError = "full" | "retry" | null;
+type ReplyError = "full" | "retry" | "abusive" | "crisis" | null;
 
 const MAX_REPLY = 100;
 
@@ -43,6 +44,11 @@ export function WishReadOverlay() {
     const t = setTimeout(() => textareaRef.current?.focus(), 80);
     return () => clearTimeout(t);
   }, [phase]);
+
+  // 답장 crisis 오버레이 (편지 위에 표시)
+  if (replyError === "crisis") {
+    return <CrisisOverlay onClose={() => { setReplyError(null); advanceToFinish(); }} />;
+  }
 
   // 편지를 보여줄 phase: reading, replying, sending_reply(날아가는 중)
   const isActive = phase === "reading" || phase === "replying" || phase === "sending_reply";
@@ -109,6 +115,12 @@ export function WishReadOverlay() {
         if (data.error === "full") {
           setReplyError("full");
           setTimeout(() => { advanceToFinish(); }, 2000);
+        } else if (res.status === 422 && data.error === "abusive") {
+          setSending(false);
+          setReplyError("abusive");
+        } else if (res.status === 422 && data.error === "crisis") {
+          setSending(false);
+          setReplyError("crisis");
         } else {
           setSending(false);
           setReplyError("retry");
@@ -205,7 +217,7 @@ export function WishReadOverlay() {
             <p
               style={{
                 fontSize: 13,
-                color: replyError === "full" ? "#c0392b" : "#7a5c3f",
+                color: "#c0392b",
                 textAlign: "center",
                 lineHeight: 1.5,
                 margin: "0 0 12px",
@@ -214,7 +226,9 @@ export function WishReadOverlay() {
             >
               {replyError === "full"
                 ? "앗, 다른 산타들이 먼저 답장을 다 채웠어요"
-                : "산타가 잠깐 자리를 비웠어요. 다시 보내주세요"}
+                : replyError === "abusive"
+                  ? "산타가 전할 수 없는 답장이에요. 따뜻한 말로 다시 써주세요."
+                  : "산타가 잠깐 자리를 비웠어요. 다시 보내주세요"}
             </p>
           )}
 
@@ -224,7 +238,10 @@ export function WishReadOverlay() {
               <textarea
                 ref={textareaRef}
                 value={replyText}
-                onChange={(e) => setReplyText(e.target.value.slice(0, MAX_REPLY))}
+                onChange={(e) => {
+                  if (replyError === "abusive") setReplyError(null);
+                  setReplyText(e.target.value.slice(0, MAX_REPLY));
+                }}
                 placeholder="따뜻한 한 마디를 남겨주세요"
                 rows={3}
                 disabled={sending || replyError === "full"}

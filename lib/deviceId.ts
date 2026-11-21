@@ -23,13 +23,64 @@ export function getDeviceId(): string {
   }
 }
 
-export function saveMyWish(wishId: number, ownerToken: string): void {
+// owner_token 목록을 string[] 으로 저장 (구버전 {wishId, ownerToken}[] 자동 마이그레이션)
+export function getMyWishTokens(): string[] {
   try {
     const raw = localStorage.getItem("santa_my_wishes");
-    const list: Array<{ wishId: number; ownerToken: string }> = raw ? JSON.parse(raw) : [];
-    list.push({ wishId, ownerToken });
-    localStorage.setItem("santa_my_wishes", JSON.stringify(list));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) return [];
+    // 구버전 포맷 마이그레이션
+    if (typeof parsed[0] === "object" && parsed[0]?.ownerToken) {
+      const tokens = (parsed as Array<{ ownerToken: string }>).map((x) => x.ownerToken);
+      localStorage.setItem("santa_my_wishes", JSON.stringify(tokens));
+      return tokens;
+    }
+    return parsed.filter((t): t is string => typeof t === "string");
   } catch {
-    // localStorage 접근 불가 시 무시
+    return [];
   }
+}
+
+export function saveMyWish(ownerToken: string): void {
+  try {
+    const tokens = getMyWishTokens();
+    if (!tokens.includes(ownerToken)) {
+      tokens.push(ownerToken);
+      localStorage.setItem("santa_my_wishes", JSON.stringify(tokens));
+    }
+  } catch {}
+}
+
+// ?w= URL 파라미터에서 토큰 추가
+export function addOwnerToken(token: string): void {
+  saveMyWish(token);
+}
+
+export function clearMyWishes(): void {
+  try {
+    localStorage.removeItem("santa_my_wishes");
+    localStorage.removeItem("santa_read_replies");
+  } catch {}
+}
+
+export function getReadReplyIds(): Set<number> {
+  try {
+    const raw = localStorage.getItem("santa_read_replies");
+    if (!raw) return new Set();
+    return new Set(JSON.parse(raw) as number[]);
+  } catch {
+    return new Set();
+  }
+}
+
+export function markReplyRead(replyId: number): void {
+  try {
+    const raw = localStorage.getItem("santa_read_replies");
+    const list: number[] = raw ? JSON.parse(raw) : [];
+    if (!list.includes(replyId)) {
+      list.push(replyId);
+      localStorage.setItem("santa_read_replies", JSON.stringify(list));
+    }
+  } catch {}
 }

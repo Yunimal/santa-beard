@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useRef, useEffect, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
+import { Html } from "@react-three/drei";
 import { useControls } from "leva";
 import * as THREE from "three";
 import { buildFallingStrandGeo } from "./beardGeometry";
@@ -250,6 +251,9 @@ export function BeardFloor() {
   const setNoMatch          = useGameStore(s => s.setNoMatch);
   const wishId              = useGameStore(s => s.wishId);
   const myWishReplied       = useGameStore(s => s.myWishReplied);
+  const myWishes            = useGameStore(s => s.myWishes);
+  const readReplyIds        = useGameStore(s => s.readReplyIds);
+  const openMyWishReply     = useGameStore(s => s.openMyWishReply);
 
   // 서버 데이터 상태
   const [serverStrands, setServerStrands] = useState<FloorApiStrand[]>([]);
@@ -284,10 +288,10 @@ export function BeardFloor() {
     dimColorFloor:    { value: "#bfb8ae",                               label: "floor 일반 수염색" },
   });
 
-  // ── 서버 데이터 페치 (pulled/receipt 단계부터 미리 로드) ──────────────────
+  // ── 서버 데이터 페치 (pulled/receipt/revisit 단계부터 미리 로드) ──────────────────
   useEffect(() => {
     if (floorDataLoaded) return;
-    if (phase !== "pulled" && phase !== "receipt" && phase !== "floor") return;
+    if (phase !== "pulled" && phase !== "receipt" && phase !== "floor" && phase !== "revisit") return;
     fetch("/api/floor")
       .then(r => r.ok ? r.json() : Promise.reject(r.status))
       .then((data: { strands: FloorApiStrand[] }) => {
@@ -388,11 +392,24 @@ export function BeardFloor() {
     return mat;
   }, []);
 
+  // 내 소원 수염 소재 (따뜻한 오렌지-골드 글로우)
+  const myWishMat = useMemo(() => {
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: "#fffef4",
+      roughness: 0.25, metalness: 0,
+      clearcoat: 0.7, clearcoatRoughness: 0.15,
+      emissive: new THREE.Color("#ff9b40"),
+      emissiveIntensity: 1.8,
+    });
+    mat.toneMapped = false;
+    return mat;
+  }, []);
+
   useEffect(() => () => {
     normalMat.dispose(); dimMat.dispose();
     redMat.dispose(); greenMat.dispose();
-    selectedMat.dispose();
-  }, [normalMat, dimMat, redMat, greenMat, selectedMat]);
+    selectedMat.dispose(); myWishMat.dispose();
+  }, [normalMat, dimMat, redMat, greenMat, selectedMat, myWishMat]);
 
   // 답장 수염 단색 소재
   const candyData = useMemo(() => {
@@ -411,9 +428,9 @@ export function BeardFloor() {
   type CandyMode = "off" | "flash" | "steady";
   const candyRef = useRef<{ mode: CandyMode; flashProg: number }>({ mode: "off", flashProg: 0 });
 
-  // ── floor 단계에서 나머지 수염 어둡게 ─────────────────────────────────────
+  // ── floor/revisit 단계에서 나머지 수염 어둡게 ─────────────────────────────────────
   useEffect(() => {
-    const dimC = phase === "floor" ? dimColorFloor : "#f4efe6";
+    const dimC = (phase === "floor" || phase === "revisit") ? dimColorFloor : "#f4efe6";
     normalMat.color.set(dimC);
     dimMat.color.set(dimC);
   }, [phase, normalMat, dimMat, dimColorFloor]);
@@ -422,15 +439,20 @@ export function BeardFloor() {
   const hillWidth = floorSpread * floorSpread * 0.89;
 
   const allFloorStrands = useMemo<FloorStrand[]>(() => {
-    const result: FloorStrand[] = serverStrands.map(s => ({
-      id: s.id,
-      curl: s.curl,
-      thickness: s.thickness,
-      ...seededStrandPos(s.id, floorSpread, floorPeakH, hillWidth),
-      category: s.reply_count > 0
-        ? (s.reply_color === 'green' ? 'green' : 'red')
-        : (s.replies_given > 0 || (myWishReplied && s.id === wishId)) ? 'dim' : 'normal',
-    } as FloorStrand));
+    // revisit 모드에서는 내 소원 수염을 별도로 렌더링하므로 중복 제거
+    const myWishIdSet = new Set(phase === "revisit" ? myWishes.map(w => w.id) : []);
+
+    const result: FloorStrand[] = serverStrands
+      .filter(s => !myWishIdSet.has(s.id))
+      .map(s => ({
+        id: s.id,
+        curl: s.curl,
+        thickness: s.thickness,
+        ...seededStrandPos(s.id, floorSpread, floorPeakH, hillWidth),
+        category: s.reply_count > 0
+          ? (s.reply_color === 'green' ? 'green' : 'red')
+          : (s.replies_given > 0 || (myWishReplied && s.id === wishId)) ? 'dim' : 'normal',
+      } as FloorStrand));
 
     // 300개 미만이면 장식용 수염으로 채움 (클릭 불가)
     const toAdd = Math.max(0, MIN_FLOOR_COUNT - result.length);
@@ -454,7 +476,7 @@ export function BeardFloor() {
     return result;
   // mountKey 변경 시 장식용 위치 재생성
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serverStrands, floorSpread, floorPeakH, hillWidth, mountKey, wishId, myWishReplied]);
+  }, [serverStrands, floorSpread, floorPeakH, hillWidth, mountKey, wishId, myWishReplied, phase, myWishes]);
 
   // ── 버킷 분류 + 선택 수염 ─────────────────────────────────────────────────
   const { normalBuckets, dimBuckets, redBuckets, greenBuckets, selectedDatum, selectedGeoIdx, selectedWorldPos } = useMemo(() => {
@@ -504,12 +526,24 @@ export function BeardFloor() {
   const selectedDatumRef = useRef<FloorStrand | null>(null);
   useEffect(() => { selectedDatumRef.current = selectedDatum; }, [selectedDatum]);
 
-  // 카메라 넛지용 위치 갱신
+  // 카메라 넛지용 위치 갱신 (일반 floor)
   useEffect(() => {
     if (phase === "floor" && selectedDatum) {
       setSelectedFloorPos([selectedWorldPos.x, selectedWorldPos.y, selectedWorldPos.z]);
     }
   }, [phase, selectedDatum, selectedWorldPos, setSelectedFloorPos]);
+
+  // revisit 모드: 읽지 않은 편지가 있는 내 소원 수염 쪽으로 카메라 넛지
+  useEffect(() => {
+    if (phase !== "revisit" || myWishes.length === 0) return;
+    const readSet = new Set(readReplyIds);
+    // 읽지 않은 답장이 있는 수염 → 없으면 첫 번째 수염
+    const target =
+      myWishes.find((w) => w.replies.some((r) => !readSet.has(r.id))) ?? myWishes[0];
+    const pos = seededStrandPos(target.id, floorSpread, floorPeakH, hillWidth);
+    setSelectedFloorPos([pos.x, FLOOR_WORLD_Y + pos.yOff, pos.z]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, myWishes, readReplyIds]);
 
   // 글로우 위치
   const glowPos = useMemo(
@@ -735,6 +769,62 @@ export function BeardFloor() {
         args={[geos[selectedGeoIdx], selectedMat, 1]}
         raycast={() => null}
       />
+      {/* revisit 모드: 내 소원 수염 (오렌지 글로우) + 편지 봉투 */}
+      {phase === "revisit" && myWishes.map((wish) => {
+        const pd = seededStrandPos(wish.id, floorSpread, floorPeakH, hillWidth);
+        const geoIdx = Math.min(NUM_BUCKETS - 1, Math.floor(wish.curl * NUM_BUCKETS));
+        const s = STRAND_SCALE * (0.8 + wish.thickness * 0.4);
+        const euler = new THREE.Euler(-Math.PI / 2 + pd.tiltX, pd.rotY, pd.tiltZ, "YXZ");
+        const readSet = new Set(readReplyIds);
+        const hasUnread = wish.replies.some((r) => !readSet.has(r.id));
+
+        return (
+          <group key={`myWish-${wish.id}`}>
+            <mesh
+              geometry={geos[geoIdx]}
+              material={myWishMat}
+              position={[pd.x, FLOOR_WORLD_Y + pd.yOff, pd.z]}
+              rotation={euler}
+              scale={[s, s, s]}
+            />
+            {wish.reply_count > 0 && (
+              <Html
+                position={[pd.x, FLOOR_WORLD_Y + pd.yOff + 0.38, pd.z]}
+                center
+                style={{ pointerEvents: "auto" }}
+              >
+                <div
+                  onClick={() => openMyWishReply(wish)}
+                  style={{
+                    width: 30,
+                    height: 22,
+                    background: "#f5f0e0",
+                    border: "1.5px solid rgba(165,130,80,0.6)",
+                    borderRadius: 3,
+                    cursor: "pointer",
+                    animation: hasUnread
+                      ? "envelopeBounce 0.5s ease-in-out infinite alternate"
+                      : "none",
+                    boxShadow: hasUnread
+                      ? "0 2px 10px rgba(255,180,60,0.7)"
+                      : "0 1px 4px rgba(0,0,0,0.18)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 11,
+                    color: "rgba(140,100,50,0.7)",
+                    userSelect: "none",
+                    WebkitUserSelect: "none",
+                  }}
+                >
+                  ✉
+                </div>
+              </Html>
+            )}
+          </group>
+        );
+      })}
+
       {/* floor 단계 + 매칭된 소원 있을 때 글로우 · 파티클 */}
       {phase === "floor" && selectedDatum && !noMatchAvailable && (
         <>

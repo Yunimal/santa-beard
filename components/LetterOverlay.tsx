@@ -70,8 +70,10 @@ function WritingContent({
   onSend: () => void;
   apiPending: boolean;
 }) {
-  const wishApiError = useGameStore((s) => s.wishApiError);
+  const wishApiError  = useGameStore((s) => s.wishApiError);
+  const wishAbusive   = useGameStore((s) => s.wishAbusive);
   const clearApiError = useGameStore((s) => s.clearApiError);
+  const clearWishAbusive = useGameStore((s) => s.clearWishAbusive);
 
   const MAX = 60;
   const remaining = MAX - text.length;
@@ -93,7 +95,18 @@ function WritingContent({
         산타의 수염과 맞바꿀<br />소원을 적어주세요
       </p>
 
-      {wishApiError && (
+      {wishAbusive && (
+        <p style={{
+          fontSize: 12,
+          color: "#c0392b",
+          margin: "0 0 10px",
+          textAlign: "center",
+          fontFamily: "inherit",
+        }}>
+          산타가 받을 수 없는 소원이에요. 다른 소원을 적어주세요.
+        </p>
+      )}
+      {wishApiError && !wishAbusive && (
         <p style={{
           fontSize: 12,
           color: "#c0392b",
@@ -111,6 +124,7 @@ function WritingContent({
         value={text}
         onChange={(e) => {
           if (wishApiError) clearApiError();
+          if (wishAbusive) clearWishAbusive();
           onChange(e.target.value.slice(0, MAX));
         }}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (!disabled) onSend(); } }}
@@ -227,6 +241,15 @@ export function LetterOverlay() {
     return () => clearTimeout(t);
   }, [phase]);
 
+  // 예상치 않은 페이즈(revisit 등)로 전환 시 편지 페이드아웃
+  useEffect(() => {
+    if (phase === "intro" || phase === "writing" || phase === "sent") return;
+    setAnimState((s) => (s === "gone" ? "gone" : "sending"));
+    const t = setTimeout(() => setAnimState("gone"), 750);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
   // 외부 shake 트리거 (수염 먼저 터치)
   const applyShake = useCallback(() => {
     if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
@@ -253,16 +276,33 @@ export function LetterOverlay() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: wishText, device_id: deviceId }),
       });
-      if (!res.ok) throw new Error(res.status.toString());
+
       const data = await res.json() as {
-        id: number; owner_token: string;
-        thickness: number; curl: number;
-        thickPct: number; curlPct: number;
+        safety?: string;
+        error?: string;
+        id?: number; owner_token?: string;
+        thickness?: number; curl?: number;
+        thickPct?: number; curlPct?: number;
+        wish_type?: string;
       };
-      useGameStore.getState().setWishResult(data.id, data.owner_token, data.thickness, data.curl, data.thickPct, data.curlPct);
-      saveMyWish(data.id, data.owner_token);
+
+      if (res.status === 422 && data.error === 'abusive') {
+        useGameStore.getState().setWishAbusive();
+        return;
+      }
+      if (!res.ok) throw new Error(res.status.toString());
+
+      if (data.safety === 'crisis') {
+        useGameStore.getState().triggerCrisis();
+        return;
+      }
+
+      useGameStore.getState().setWishResult(
+        data.id!, data.owner_token!, data.thickness!, data.curl!,
+        data.thickPct!, data.curlPct!, data.wish_type ?? "평범하지만 소중한 수염"
+      );
+      saveMyWish(data.owner_token!);
     } catch {
-      // 에러 시 편지 복귀 (mountKey 증가 → 리마운트)
       useGameStore.getState().revertToWriting();
     } finally {
       setApiPending(false);

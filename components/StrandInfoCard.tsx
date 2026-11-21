@@ -9,6 +9,7 @@ function CardContent() {
   const wishId          = useGameStore((s) => s.wishId);
   const serverThickPct  = useGameStore((s) => s.thickPct);
   const serverCurlPct   = useGameStore((s) => s.curlPct);
+  const wishType        = useGameStore((s) => s.wishType);
   const advanceToFloor  = useGameStore((s) => s.advanceToFloor);
 
   const [opacity, setOpacity] = useState(0);
@@ -97,6 +98,11 @@ function CardContent() {
           </span>
           번째 수염을 뽑았습니다
         </div>
+        {wishType && (
+          <div style={{ fontSize: 14, color: "#5a3e2b", marginBottom: 6, fontWeight: 400 }}>
+            {wishType}
+          </div>
+        )}
         <div style={{ fontSize: 13, color: "#a08060", lineHeight: 1.9 }}>
           <div>{thickLabel}</div>
           <div>{curlLabel}</div>

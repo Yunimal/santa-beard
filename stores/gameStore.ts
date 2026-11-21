@@ -3,7 +3,24 @@ import type { WishItem } from "@/components/mockWishes";
 
 export type GamePhase =
   | "intro" | "writing" | "sent" | "pulled" | "receipt"
-  | "floor" | "reading" | "replying" | "sending_reply" | "strand_lit" | "replied" | "finish";
+  | "floor" | "reading" | "replying" | "sending_reply" | "strand_lit" | "replied" | "finish"
+  | "revisit" | "crisis";
+
+export interface MyWishReply {
+  id: number;
+  text: string;
+  created_at: string;
+  from_wish_id: number;
+}
+
+export interface MyWishData {
+  id: number;
+  text: string;
+  reply_count: number;
+  curl: number;
+  thickness: number;
+  replies: MyWishReply[];
+}
 
 interface GameState {
   phase: GamePhase;
@@ -23,13 +40,20 @@ interface GameState {
   ownerToken: string | null;
   thickPct: number | null;
   curlPct: number | null;
+  wishType: string | null;
   wishApiError: boolean;
+  wishAbusive: boolean;
   noMatchAvailable: boolean;
 
   // 답장 결과 (서버 응답)
   brightnessIncrease: number | null;
   replyColor: string | null;
   myWishReplied: boolean;
+
+  // 재방문 흐름
+  myWishes: MyWishData[];
+  readingMyWish: MyWishData | null;
+  readReplyIds: number[];
 
   advanceToWriting: () => void;
   submitWish: (wish: string) => void;
@@ -50,11 +74,20 @@ interface GameState {
   sendReply: () => void;
   advanceToFinish: () => void;
   restartFromWriting: () => void;
-  setWishResult: (id: number, ownerToken: string, thickness: number, curl: number, thickPct: number, curlPct: number) => void;
+  setWishResult: (id: number, ownerToken: string, thickness: number, curl: number, thickPct: number, curlPct: number, wishType: string) => void;
   revertToWriting: () => void;
   clearApiError: () => void;
   setNoMatch: () => void;
+  triggerCrisis: () => void;
+  setWishAbusive: () => void;
+  clearWishAbusive: () => void;
   setReplyResult: (brightnessIncrease: number, replyColor: string) => void;
+
+  // 재방문
+  enterRevisit: (wishes: MyWishData[], readReplyIds: number[]) => void;
+  openMyWishReply: (wish: MyWishData) => void;
+  closeMyWishReply: () => void;
+  markReplyReadInStore: (replyId: number) => void;
 }
 
 export const useGameStore = create<GameState>((set) => ({
@@ -73,11 +106,16 @@ export const useGameStore = create<GameState>((set) => ({
   ownerToken: null,
   thickPct: null,
   curlPct: null,
+  wishType: null,
   wishApiError: false,
+  wishAbusive: false,
   noMatchAvailable: false,
   brightnessIncrease: null,
   replyColor: null,
   myWishReplied: false,
+  myWishes: [],
+  readingMyWish: null,
+  readReplyIds: [],
 
   advanceToWriting:  () => set({ phase: "writing" }),
   submitWish:        (wish) => set({ wish, phase: "sent" }),
@@ -87,8 +125,10 @@ export const useGameStore = create<GameState>((set) => ({
   reset:             () => set((s) => ({
     phase: "intro", wish: "", mountKey: s.mountKey + 1, landingKey: 0,
     selectedFloorPos: null, selectedWish: null, strandDismissed: false,
-    wishId: null, ownerToken: null, thickPct: null, curlPct: null, wishApiError: false, noMatchAvailable: false,
+    wishId: null, ownerToken: null, thickPct: null, curlPct: null, wishType: null,
+    wishApiError: false, wishAbusive: false, noMatchAvailable: false,
     brightnessIncrease: null, replyColor: null, myWishReplied: false,
+    myWishes: [], readingMyWish: null, readReplyIds: [],
   })),
   triggerShake:      () => set((s) => ({ shakeCount: s.shakeCount + 1 })),
   setStrandProps:    (thickness, curl) => set({ strandThickness: thickness, strandCurl: curl }),
@@ -105,14 +145,31 @@ export const useGameStore = create<GameState>((set) => ({
   restartFromWriting: () => set((s) => ({
     phase: "writing", wish: "", selectedWish: null, selectedFloorPos: null,
     strandDismissed: false, mountKey: s.mountKey + 1,
-    wishId: null, ownerToken: null, thickPct: null, curlPct: null, wishApiError: false, noMatchAvailable: false,
+    wishId: null, ownerToken: null, thickPct: null, curlPct: null, wishType: null,
+    wishApiError: false, wishAbusive: false, noMatchAvailable: false,
     brightnessIncrease: null, replyColor: null, myWishReplied: false,
+    myWishes: [], readingMyWish: null,
   })),
-  setWishResult: (id, ownerToken, thickness, curl, thickPct, curlPct) =>
-    set({ wishId: id, ownerToken, strandThickness: thickness, strandCurl: curl, thickPct, curlPct }),
-  revertToWriting: () => set((s) => ({ phase: "writing", wishApiError: true, mountKey: s.mountKey + 1 })),
-  clearApiError:   () => set({ wishApiError: false }),
-  setNoMatch:      () => set({ noMatchAvailable: true }),
+  setWishResult: (id, ownerToken, thickness, curl, thickPct, curlPct, wishType) =>
+    set({ wishId: id, ownerToken, strandThickness: thickness, strandCurl: curl, thickPct, curlPct, wishType }),
+  revertToWriting:   () => set((s) => ({ phase: "writing", wishApiError: true, mountKey: s.mountKey + 1 })),
+  clearApiError:     () => set({ wishApiError: false }),
+  setNoMatch:        () => set({ noMatchAvailable: true }),
+  triggerCrisis:     () => set({ phase: "crisis" }),
+  setWishAbusive:    () => set((s) => ({ phase: "writing", wishAbusive: true, mountKey: s.mountKey + 1 })),
+  clearWishAbusive:  () => set({ wishAbusive: false }),
   setReplyResult:  (brightnessIncrease, replyColor) =>
     set({ brightnessIncrease, replyColor, myWishReplied: true }),
+
+  // 재방문
+  enterRevisit: (wishes, readReplyIds) =>
+    set({ phase: "revisit", myWishes: wishes, readReplyIds }),
+  openMyWishReply:  (wish) => set({ readingMyWish: wish }),
+  closeMyWishReply: () => set({ readingMyWish: null }),
+  markReplyReadInStore: (replyId) =>
+    set((s) => ({
+      readReplyIds: s.readReplyIds.includes(replyId)
+        ? s.readReplyIds
+        : [...s.readReplyIds, replyId],
+    })),
 }));

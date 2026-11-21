@@ -12,9 +12,17 @@ import { LetterOverlay } from "@/components/LetterOverlay";
 import { StrandInfoCard } from "@/components/StrandInfoCard";
 import { WishReadOverlay } from "@/components/WishReadOverlay";
 import { FinishOverlay } from "@/components/FinishOverlay";
+import { ReplyLetterOverlay } from "@/components/ReplyLetterOverlay";
+import { CrisisOverlay } from "@/components/CrisisOverlay";
 import { HudStrand } from "@/components/HudStrand";
 import { overlayStore } from "@/stores/overlayStore";
-import { useGameStore } from "@/stores/gameStore";
+import { useGameStore, type GamePhase, type MyWishData } from "@/stores/gameStore";
+import {
+  getMyWishTokens,
+  addOwnerToken,
+  getReadReplyIds,
+  clearMyWishes,
+} from "@/lib/deviceId";
 
 const easeInOut = (t: number) => t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
 
@@ -322,6 +330,7 @@ function CameraController({
 }) {
   const { camera, controls, size } = useThree();
   const phase = useGameStore((s) => s.phase);
+  const prevPhaseRef = useRef<GamePhase>(phase);
 
   const transRef = useRef({
     active:      false,
@@ -343,7 +352,8 @@ function CameraController({
   // 산타 카메라 초기 설정 (floor 관련 phase에서는 카메라를 건드리지 않음)
   useEffect(() => {
     if (
-      phase === "floor" || phase === "reading" || phase === "replying" ||
+      phase === "floor" || phase === "revisit" ||
+      phase === "reading" || phase === "replying" ||
       phase === "sending_reply" || phase === "strand_lit" || phase === "replied"
     ) return;
     if (!controls) return;
@@ -360,12 +370,35 @@ function CameraController({
     orb.update();
   }, [santaY, cameraYOffset, cameraZ, targetYOffset, cameraTilt, camera, controls, size, phase]);
 
-  // floor 전환 시작 / replied 시 산타로 복귀
+  // floor/revisit 전환 시작 / replied 시 산타로 복귀
   useEffect(() => {
     if (!controls) return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const orb = controls as any;
-    if (phase === "floor") {
+    const prevPhase = prevPhaseRef.current;
+    prevPhaseRef.current = phase;
+
+    const goToSanta = () => {
+      clearFloorLimits(orb);
+      nudgeRef.current.active = false;
+      const tr = transRef.current;
+      tr.fromPos.copy(camera.position);
+      tr.fromTarget.copy(orb.target);
+      const aspect = size.width / size.height;
+      const responsiveZ = aspect >= 1 ? cameraZ : cameraZ / aspect;
+      const tiltRad = (cameraTilt * Math.PI) / 180;
+      const targetY = santaY + targetYOffset;
+      const camY = targetY + cameraYOffset + responsiveZ * Math.sin(tiltRad);
+      const camZ = responsiveZ * Math.cos(tiltRad);
+      tr.toPos.set(0, camY, camZ);
+      tr.toTarget.set(0, targetY, 0);
+      tr.t = 0;
+      tr.dest = "santa";
+      tr.active = true;
+      orb.enabled = false;
+    };
+
+    if (phase === "floor" || phase === "revisit") {
       const tr = transRef.current;
       tr.fromPos.copy(camera.position);
       tr.fromTarget.copy(orb.target);
@@ -377,46 +410,18 @@ function CameraController({
       nudgeRef.current.active = false;
       orb.enabled = false;
     } else if (phase === "replied") {
-      clearFloorLimits(orb);
-      nudgeRef.current.active = false;
-      const tr = transRef.current;
-      tr.fromPos.copy(camera.position);
-      tr.fromTarget.copy(orb.target);
-      const aspect = size.width / size.height;
-      const responsiveZ = aspect >= 1 ? cameraZ : cameraZ / aspect;
-      const tiltRad = (cameraTilt * Math.PI) / 180;
-      const targetY = santaY + targetYOffset;
-      const camY = targetY + cameraYOffset + responsiveZ * Math.sin(tiltRad);
-      const camZ = responsiveZ * Math.cos(tiltRad);
-      tr.toPos.set(0, camY, camZ);
-      tr.toTarget.set(0, targetY, 0);
-      tr.t = 0;
-      tr.dest = "santa";
-      tr.active = true;
-      orb.enabled = false;
+      goToSanta();
     } else if (phase === "sending_reply" || phase === "strand_lit") {
-      // 카메라 바닥 유지, orbit 비활성화
       nudgeRef.current.active = false;
       orb.enabled = false;
     } else if (phase === "finish" && useGameStore.getState().strandDismissed) {
-      // 내려놓기로 마무리: 바닥에서 산타 쪽으로 카메라 복귀
-      clearFloorLimits(orb);
-      nudgeRef.current.active = false;
-      const tr = transRef.current;
-      tr.fromPos.copy(camera.position);
-      tr.fromTarget.copy(orb.target);
-      const aspect = size.width / size.height;
-      const responsiveZ = aspect >= 1 ? cameraZ : cameraZ / aspect;
-      const tiltRad = (cameraTilt * Math.PI) / 180;
-      const targetY = santaY + targetYOffset;
-      const camY = targetY + cameraYOffset + responsiveZ * Math.sin(tiltRad);
-      const camZ = responsiveZ * Math.cos(tiltRad);
-      tr.toPos.set(0, camY, camZ);
-      tr.toTarget.set(0, targetY, 0);
-      tr.t = 0;
-      tr.dest = "santa";
-      tr.active = true;
-      orb.enabled = false;
+      goToSanta();
+    } else if (
+      (phase === "writing" || phase === "intro") &&
+      (prevPhase === "revisit" || prevPhase === "floor")
+    ) {
+      // revisit/floor → writing 전환 시 산타로 카메라 복귀
+      goToSanta();
     } else {
       clearFloorLimits(orb);
       nudgeRef.current.active = false;
@@ -496,6 +501,100 @@ function CameraController({
   return <OrbitControls makeDefault enabled={!paintMode} />;
 }
 
+// ── 소원 crisis 오버레이 ─────────────────────────────────────────────────────
+function WishCrisisOverlay() {
+  const phase = useGameStore((s) => s.phase);
+  if (phase !== "crisis") return null;
+  return <CrisisOverlay />;
+}
+
+// ── 재방문: 답장 없을 때 (9-1) ────────────────────────────────────────────────
+function RevisitNoReplyCard() {
+  const phase              = useGameStore((s) => s.phase);
+  const myWishes           = useGameStore((s) => s.myWishes);
+  const restartFromWriting = useGameStore((s) => s.restartFromWriting);
+  const [dismissed, setDismissed] = useState(false);
+
+  if (phase !== "revisit") return null;
+  if (dismissed) return null;
+  if (myWishes.some((w) => w.reply_count > 0)) return null;
+
+  return (
+    <div
+      style={{
+        position: "fixed",
+        bottom: "14%",
+        left: "50%",
+        transform: "translateX(-50%)",
+        zIndex: 500,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: 14,
+        pointerEvents: "auto",
+        width: "min(88vw, 360px)",
+      }}
+    >
+      <div
+        style={{
+          background: "rgba(255,255,255,0.93)",
+          padding: "16px 28px",
+          borderRadius: 20,
+          fontSize: 14,
+          color: "#5a3e2b",
+          textAlign: "center",
+          lineHeight: 1.75,
+          boxShadow: "0 2px 20px rgba(0,0,0,0.1)",
+          fontFamily: "var(--font-letter), 'Gaegu', cursive",
+          width: "100%",
+          boxSizing: "border-box" as const,
+        }}
+      >
+        아직 당신의 산타가 오는 중이에요
+        <br />
+        소원을 또 빌겠습니까?
+      </div>
+      <div style={{ display: "flex", gap: 10, width: "100%" }}>
+        <button
+          onClick={restartFromWriting}
+          style={{
+            flex: 1,
+            padding: "12px 0",
+            borderRadius: 20,
+            border: "none",
+            background: "#c0392b",
+            color: "white",
+            fontSize: 14,
+            fontWeight: 700,
+            fontFamily: "var(--font-geist-sans), sans-serif",
+            cursor: "pointer",
+            touchAction: "manipulation",
+          }}
+        >
+          예
+        </button>
+        <button
+          onClick={() => setDismissed(true)}
+          style={{
+            flex: 1,
+            padding: "12px 0",
+            borderRadius: 20,
+            border: "1.5px solid rgba(165,140,100,0.4)",
+            background: "transparent",
+            color: "#7a5c3f",
+            fontSize: 14,
+            fontFamily: "var(--font-geist-sans), sans-serif",
+            cursor: "pointer",
+            touchAction: "manipulation",
+          }}
+        >
+          아니오
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ── 메인 페이지 ──────────────────────────────────────────────────────────────
 export default function Home() {
   const [expression, setExpression] = useState<Expression>("idle");
@@ -507,6 +606,10 @@ export default function Home() {
     "처음부터 다시": button(() => useGameStore.getState().reset()),
     "바닥 보기":     button(() => { cameraCmd.current = "floor"; useGameStore.setState({ phase: "floor" }); }),
     "산타 보기":     button(() => { cameraCmd.current = "santa"; }),
+    "내 소원 기록 지우기": button(() => {
+      clearMyWishes();
+      useGameStore.getState().reset();
+    }),
   });
 
   const { pull2Threshold } = useControls("산타 반응", {
@@ -516,8 +619,45 @@ export default function Home() {
   useEffect(() => { pull2ThresholdRef.current = pull2Threshold; }, [pull2Threshold]);
 
   const phase = useGameStore((s) => s.phase);
+  const enterRevisit = useGameStore((s) => s.enterRevisit);
 
-  // sending_reply → 1.15초 뒤 strand_lit (편지 날아가는 동안 카메라 바닥 유지)
+  // ── URL ?w= 처리 + 재방문 감지 (마운트 1회) ──────────────────────────────
+  useEffect(() => {
+    // ?w= URL 파라미터 처리
+    const params = new URLSearchParams(window.location.search);
+    const wToken = params.get("w");
+    if (wToken) {
+      addOwnerToken(wToken);
+      params.delete("w");
+      const newSearch = params.toString();
+      window.history.replaceState(
+        {},
+        "",
+        newSearch ? `${window.location.pathname}?${newSearch}` : window.location.pathname,
+      );
+    }
+
+    // localStorage 토큰 확인 → 재방문 흐름
+    const tokens = getMyWishTokens();
+    if (tokens.length === 0) return;
+
+    fetch("/api/my-wishes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tokens }),
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((data: { wishes: MyWishData[] }) => {
+        if (data.wishes && data.wishes.length > 0) {
+          const readIds = Array.from(getReadReplyIds());
+          enterRevisit(data.wishes, readIds);
+        }
+      })
+      .catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── sending_reply → 1.15초 뒤 strand_lit (편지 날아가는 동안 카메라 바닥 유지)
   useEffect(() => {
     if (phase !== "sending_reply") return;
     const t = setTimeout(() => useGameStore.getState().advanceToStrandLit(), 1150);
@@ -592,6 +732,9 @@ export default function Home() {
       <WishReadOverlayMounted />
       <NoMatchOverlay />
       <FinishOverlay />
+      <RevisitNoReplyCard />
+      <ReplyLetterOverlay />
+      <WishCrisisOverlay />
       <PullHint />
       <StrandInfoCard />
       <ReplyBrightnessToast />

@@ -86,3 +86,9 @@ canvas {
   0%, 100% { transform: translateY(0px); }
   50%       { transform: translateY(-7px); }
 }
+
+/* 읽지 않은 편지 봉투 튀기 */
+@keyframes envelopeBounce {
+  from { transform: translateY(0px) scale(1); }
+  to   { transform: translateY(-5px) scale(1.08); }
+}

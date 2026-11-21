@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabaseServer';
+import { analyzeWish } from '@/lib/analyzeWish';
 import { NextRequest, NextResponse } from 'next/server';
 
 export async function POST(req: NextRequest) {
@@ -36,18 +37,29 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
   }
 
-  const thickness = Math.random();
-  const curl = Math.random();
+  // AI 분석 (안전 검사 포함)
+  const { thickness, curl, wish_type, safety } = await analyzeWish(text.trim());
+
+  if (safety === 'abusive') {
+    return NextResponse.json({ error: 'abusive' }, { status: 422 });
+  }
+
   const reply_color = Math.random() < 0.5 ? 'red' : 'green';
+  const status = safety === 'crisis' ? 'crisis' : 'active';
 
   const { data: wish, error: insertErr } = await supabase
     .from('wishes')
-    .insert({ text: text.trim(), device_id, thickness, curl, reply_color })
+    .insert({ text: text.trim(), device_id, thickness, curl, reply_color, status })
     .select('id, owner_token, thickness, curl')
     .single();
 
   if (insertErr || !wish) {
     return NextResponse.json({ error: 'db_error' }, { status: 500 });
+  }
+
+  // crisis: 저장만 하고 클라이언트에 알림 (수염 뽑기 대신 따뜻한 편지 표시용)
+  if (safety === 'crisis') {
+    return NextResponse.json({ safety: 'crisis' });
   }
 
   // 상위 % 계산: active 소원 중 나보다 굵은/곱슬한 비율
@@ -68,5 +80,7 @@ export async function POST(req: NextRequest) {
     curl: Number(wish.curl),
     thickPct,
     curlPct,
+    wish_type,
+    safety: 'ok',
   });
 }

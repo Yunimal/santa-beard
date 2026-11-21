@@ -125,6 +125,7 @@ export function FinishOverlay() {
   const strandThickness    = useGameStore((s) => s.strandThickness);
   const strandCurl         = useGameStore((s) => s.strandCurl);
   const restartFromWriting = useGameStore((s) => s.restartFromWriting);
+  const ownerToken         = useGameStore((s) => s.ownerToken);
 
   const [visible, setVisible] = useState(false);
   const [toast, setToast]     = useState<string | null>(null);
@@ -227,9 +228,18 @@ export function FinishOverlay() {
           gap: 8,
         }}
       >
-        {/* 메인 버튼 */}
+        {/* 메인 버튼: 링크 복사 */}
         <button
-          onClick={() => setToast("링크가 복사됐어요")}
+          onClick={async () => {
+            if (!ownerToken) { setToast("소원 정보를 불러오는 중이에요"); return; }
+            const link = `${window.location.origin}/?w=${ownerToken}`;
+            try {
+              await navigator.clipboard.writeText(link);
+              setToast("링크가 복사됐어요");
+            } catch {
+              setToast("링크 복사에 실패했어요");
+            }
+          }}
           style={{
             width: "100%",
             padding: "14px 0",
@@ -245,8 +255,19 @@ export function FinishOverlay() {
             boxShadow: "0 4px 14px rgba(192,57,43,0.28)",
           }}
         >
-          내 수염 저장하기
+          링크 복사
         </button>
+        <p
+          style={{
+            margin: "4px 0 0",
+            textAlign: "center",
+            fontSize: 12,
+            color: "#b09070",
+            fontFamily: "var(--font-geist-sans), sans-serif",
+          }}
+        >
+          다른 브라우저에서도 내 수염을 찾을 수 있어요
+        </p>
 
         {/* 보조 버튼 두 개 */}
         <div style={{ display: "flex", gap: 8 }}>
