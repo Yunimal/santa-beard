@@ -55,9 +55,11 @@ export async function POST(req: NextRequest) {
   const reply_color = Math.random() < 0.5 ? 'red' : 'green';
   const status = safety === 'crisis' ? 'crisis' : 'active';
 
+  // wish_type 컬럼이 없으면 아래 insert가 실패합니다.
+  // DB에서 실행: ALTER TABLE wishes ADD COLUMN wish_type TEXT;
   const { data: wish, error: insertErr } = await supabase
     .from('wishes')
-    .insert({ text: text.trim(), device_id, thickness, curl, reply_color, status, ip })
+    .insert({ text: text.trim(), device_id, thickness, curl, wish_type, reply_color, status, ip })
     .select('id, owner_token, thickness, curl')
     .single();
 

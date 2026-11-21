@@ -85,6 +85,10 @@ interface GameState {
   setWishDailyLimit: () => void;
   setReplyResult: (brightnessIncrease: number, replyColor: string) => void;
 
+  // ?s= 공유 링크로 들어온 경우
+  shareFrom: number | null;
+  setShareFrom: (n: number | null) => void;
+
   // 재방문
   enterRevisit: (wishes: MyWishData[], readReplyIds: number[]) => void;
   openMyWishReply: (wish: MyWishData) => void;
@@ -119,6 +123,7 @@ export const useGameStore = create<GameState>((set) => ({
   myWishes: [],
   readingMyWish: null,
   readReplyIds: [],
+  shareFrom: null,
 
   advanceToWriting:  () => set({ phase: "writing" }),
   submitWish:        (wish) => set({ wish, phase: "sent" }),
@@ -164,6 +169,8 @@ export const useGameStore = create<GameState>((set) => ({
   setWishDailyLimit: () => set((s) => ({ phase: "writing", wishDailyLimit: true, mountKey: s.mountKey + 1 })),
   setReplyResult:  (brightnessIncrease, replyColor) =>
     set({ brightnessIncrease, replyColor, myWishReplied: true }),
+
+  setShareFrom: (n) => set({ shareFrom: n }),
 
   // 재방문
   enterRevisit: (wishes, readReplyIds) =>

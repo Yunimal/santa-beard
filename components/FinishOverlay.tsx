@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { PaperLines } from "./LetterOverlay";
+import { ShareSheet } from "./ShareSheet";
 
 // 미니 수염 SVG: curl(0=직모, 1=곱슬), thickness(0=가는, 1=굵은)
 function MiniStrand({ thickness, curl }: { thickness: number; curl: number }) {
@@ -126,9 +127,11 @@ export function FinishOverlay() {
   const strandCurl         = useGameStore((s) => s.strandCurl);
   const restartFromWriting = useGameStore((s) => s.restartFromWriting);
   const ownerToken         = useGameStore((s) => s.ownerToken);
+  const wishId             = useGameStore((s) => s.wishId);
 
-  const [visible, setVisible] = useState(false);
-  const [toast, setToast]     = useState<string | null>(null);
+  const [visible, setVisible]       = useState(false);
+  const [toast, setToast]           = useState<string | null>(null);
+  const [shareOpen, setShareOpen]   = useState(false);
 
   useEffect(() => {
     if (phase !== "finish") { setVisible(false); return; }
@@ -289,7 +292,7 @@ export function FinishOverlay() {
             답장 알림 받기
           </button>
           <button
-            onClick={() => setToast("준비 중이에요")}
+            onClick={() => setShareOpen(true)}
             style={{
               flex: 1,
               padding: "12px 0",
@@ -297,13 +300,17 @@ export function FinishOverlay() {
               border: "1.5px solid rgba(165,140,100,0.4)",
               background: "transparent",
               color: "#7a5c3f",
-              fontSize: 14,
+              fontSize: 13,
               fontFamily: "var(--font-geist-sans), sans-serif",
               cursor: "pointer",
               touchAction: "manipulation",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 4,
             }}
           >
-            공유하기
+            <span style={{ fontSize: 14 }}>↗</span> 수염 공범 만들기
           </button>
         </div>
       </div>
@@ -330,6 +337,12 @@ export function FinishOverlay() {
       </button>
 
       {toast && <Toast message={toast} />}
+      {shareOpen && (
+        <ShareSheet
+          wishId={wishId}
+          onClose={() => setShareOpen(false)}
+        />
+      )}
     </div>
   );
 }

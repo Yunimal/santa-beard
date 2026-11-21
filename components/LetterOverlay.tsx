@@ -30,8 +30,22 @@ export function PaperLines({ lineHeight }: { lineHeight: number }) {
 
 // ── 입장 편지 내용 ────────────────────────────────────────────────────────────
 function IntroContent() {
+  const shareFrom = useGameStore((s) => s.shareFrom);
+
   return (
     <div style={{ textAlign: "center", padding: "4px 0 8px" }}>
+      {shareFrom && (
+        <p
+          style={{
+            fontSize: 13,
+            color: "#a08060",
+            margin: "0 0 12px",
+            fontFamily: "var(--font-geist-sans), sans-serif",
+          }}
+        >
+          친구가 산타의 {shareFrom.toLocaleString()}번째 수염을 뽑았어요
+        </p>
+      )}
       <p
         style={{
           fontSize: 22,

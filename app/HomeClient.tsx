@@ -1,0 +1,790 @@
+"use client";
+import React, { Suspense, useState, useEffect, useRef, useMemo } from "react";
+import { Canvas, useThree, useFrame } from "@react-three/fiber";
+import { OrbitControls, Environment } from "@react-three/drei";
+import { useControls, button } from "leva";
+import * as THREE from "three";
+import { Santa, Expression } from "@/components/Santa";
+import { BeardFloor } from "@/components/BeardFloor";
+import { DevPanel } from "@/components/DevPanel";
+import { GrabDebugOverlay } from "@/components/GrabDebugOverlay";
+import { LetterOverlay } from "@/components/LetterOverlay";
+import { StrandInfoCard } from "@/components/StrandInfoCard";
+import { WishReadOverlay } from "@/components/WishReadOverlay";
+import { FinishOverlay } from "@/components/FinishOverlay";
+import { ReplyLetterOverlay } from "@/components/ReplyLetterOverlay";
+import { CrisisOverlay } from "@/components/CrisisOverlay";
+import { HudStrand } from "@/components/HudStrand";
+import { overlayStore } from "@/stores/overlayStore";
+import { useGameStore, type GamePhase, type MyWishData } from "@/stores/gameStore";
+import {
+  getMyWishTokens,
+  addOwnerToken,
+  getReadReplyIds,
+  clearMyWishes,
+} from "@/lib/deviceId";
+
+interface HomeClientProps {
+  shareFrom?: number | null;
+}
+
+const easeInOut = (t: number) => t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+
+function BlobShadow() {
+  const texture = useMemo(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 256; canvas.height = 256;
+    const ctx = canvas.getContext("2d")!;
+    const grad = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+    grad.addColorStop(0,   "rgba(0,0,0,0.42)");
+    grad.addColorStop(0.4, "rgba(0,0,0,0.18)");
+    grad.addColorStop(0.75,"rgba(0,0,0,0.05)");
+    grad.addColorStop(1,   "rgba(0,0,0,0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+    return new THREE.CanvasTexture(canvas);
+  }, []);
+  useEffect(() => () => texture.dispose(), [texture]);
+
+  return (
+    <mesh position={[0, -2.195, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={[5, 5]} />
+      <meshBasicMaterial
+        map={texture}
+        transparent
+        depthWrite={false}
+        polygonOffset
+        polygonOffsetFactor={-1}
+      />
+    </mesh>
+  );
+}
+
+function applyFloorLimits(orb: THREE.EventDispatcher & Record<string, unknown>) {
+  orb.minPolarAngle  = Math.PI / 6;
+  orb.maxPolarAngle  = Math.PI / 2 + 0.2;
+  orb.minAzimuthAngle = -Math.PI / 2;
+  orb.maxAzimuthAngle =  Math.PI / 2;
+  orb.minDistance    = 2;
+  orb.maxDistance    = 8;
+  orb.enablePan      = false;
+}
+
+function clearFloorLimits(orb: THREE.EventDispatcher & Record<string, unknown>) {
+  orb.minPolarAngle   = 0;
+  orb.maxPolarAngle   = Math.PI;
+  orb.minAzimuthAngle = -Infinity;
+  orb.maxAzimuthAngle =  Infinity;
+  orb.minDistance     = 0;
+  orb.maxDistance     = Infinity;
+  orb.enablePan       = true;
+}
+
+
+// ── Canvas 밖 HUD: 당기기 상태 ───────────────────────────────────────────────
+function PullerHUDDisplay() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const { pullState, pullStrandId, pullTension, pullDragDist, pullPopDist, lastPointerEvent } = overlayStore.get();
+      const eventLabel = lastPointerEvent ? ` | 마지막 이벤트: ${lastPointerEvent}` : "";
+      if (pullState === "idle") {
+        el.style.display = lastPointerEvent ? "block" : "none";
+        el.textContent = lastPointerEvent ? `idle${eventLabel}` : "";
+        return;
+      }
+      el.style.display = "block";
+      el.textContent = `#${pullStrandId} | 드래그 ${pullDragDist.toFixed(3)} / 거리 ${pullPopDist.toFixed(3)} / 장력 ${Math.round(pullTension * 100)}%${eventLabel}`;
+    };
+    update();
+    return overlayStore.subscribe(update);
+  }, []);
+  return (
+    <div ref={ref} style={{
+      position: "fixed", top: 16, left: "50%", transform: "translateX(-50%)",
+      background: "rgba(0,0,0,0.6)", color: "white",
+      padding: "4px 12px", borderRadius: 6, fontSize: 13,
+      fontFamily: "monospace", display: "none", zIndex: 1000, pointerEvents: "none",
+    }} />
+  );
+}
+
+// ── Canvas 밖 HUD: FPS / 가닥 수 ─────────────────────────────────────────────
+function PerfHUDDisplay() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const { fps, strandCount, showStats } = overlayStore.get();
+      el.style.display = showStats ? "block" : "none";
+      el.textContent = `${fps} FPS | ${strandCount} strands`;
+    };
+    update();
+    return overlayStore.subscribe(update);
+  }, []);
+  return (
+    <div ref={ref} style={{
+      position: "fixed", bottom: 16, right: 16,
+      background: "rgba(0,0,0,0.5)", color: "white",
+      padding: "4px 8px", borderRadius: 4, fontSize: 12,
+      fontFamily: "monospace", zIndex: 1000, pointerEvents: "none",
+    }} />
+  );
+}
+
+// ── 바닥 탭 디버그 표시 ───────────────────────────────────────────────────────
+function FloorTapDebugDisplay() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const { floorTapInfo } = overlayStore.get();
+      el.style.display = floorTapInfo ? "block" : "none";
+      el.textContent = floorTapInfo;
+    };
+    update();
+    return overlayStore.subscribe(update);
+  }, []);
+  return (
+    <div ref={ref} style={{
+      position: "fixed", top: 52, left: "50%", transform: "translateX(-50%)",
+      background: "rgba(0,0,0,0.6)", color: "#7fff7f",
+      padding: "4px 12px", borderRadius: 6, fontSize: 13,
+      fontFamily: "monospace", display: "none", zIndex: 1000, pointerEvents: "none",
+    }} />
+  );
+}
+
+// ── 답장 완료 밝기 토스트 ─────────────────────────────────────────────────────
+function ReplyBrightnessToast() {
+  const phase             = useGameStore((s) => s.phase);
+  const brightnessIncrease = useGameStore((s) => s.brightnessIncrease);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (phase !== "replied") {
+      setVisible(false);
+      return;
+    }
+    const t1 = setTimeout(() => setVisible(true),  300);
+    const t2 = setTimeout(() => setVisible(false), 2200);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [phase]);
+
+  if (!visible) return null;
+
+  const message = brightnessIncrease === 0
+    ? "당신의 수염은 이미 가장 밝게 빛나고 있어요"
+    : `내 수염이 ${brightnessIncrease ?? 30}% 더 밝아졌어요`;
+
+  return (
+    <div
+      style={{
+        position: "fixed",
+        bottom: "14%",
+        left: "50%",
+        transform: "translateX(-50%)",
+        background: "rgba(255,255,255,0.92)",
+        padding: "10px 24px",
+        borderRadius: 20,
+        fontSize: 14,
+        color: "#5a3e2b",
+        boxShadow: "0 2px 14px rgba(0,0,0,0.1)",
+        whiteSpace: "nowrap",
+        zIndex: 500,
+        pointerEvents: "none",
+        fontFamily: "var(--font-letter), 'Gaegu', cursive",
+      }}
+    >
+      {message}
+    </div>
+  );
+}
+
+// ── 매칭 없을 때 오버레이 ─────────────────────────────────────────────────────
+function NoMatchOverlay() {
+  const phase            = useGameStore((s) => s.phase);
+  const noMatchAvailable = useGameStore((s) => s.noMatchAvailable);
+  const advanceToFinish  = useGameStore((s) => s.advanceToFinish);
+
+  if (!noMatchAvailable || phase !== "floor") return null;
+
+  return (
+    <div
+      onClick={advanceToFinish}
+      style={{
+        position: "fixed",
+        inset: 0,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        zIndex: 600,
+        cursor: "pointer",
+      }}
+    >
+      <div
+        style={{
+          background: "rgba(255,255,255,0.92)",
+          padding: "20px 32px",
+          borderRadius: 20,
+          fontSize: 15,
+          color: "#5a3e2b",
+          boxShadow: "0 2px 20px rgba(0,0,0,0.1)",
+          textAlign: "center",
+          lineHeight: 1.7,
+          fontFamily: "var(--font-letter), 'Gaegu', cursive",
+          maxWidth: "80vw",
+        }}
+      >
+        아직 바닥에 다른 소원이 없어요.<br />
+        당신이 첫 번째 산타예요!
+      </div>
+    </div>
+  );
+}
+
+// ── 리셋 시 LetterOverlay / WishReadOverlay 를 완전히 리마운트 ───────────────
+function LetterOverlayMounted() {
+  const mountKey = useGameStore((s) => s.mountKey);
+  return <LetterOverlay key={mountKey} />;
+}
+
+function WishReadOverlayMounted() {
+  const mountKey = useGameStore((s) => s.mountKey);
+  return <WishReadOverlay key={mountKey} />;
+}
+
+// ── 소원 제출 후 "수염 뽑아주세요" 힌트 ─────────────────────────────────────
+function PullHint() {
+  const phase = useGameStore((s) => s.phase);
+  type HintState = "hidden" | "visible" | "fading";
+  const [state, setState] = useState<HintState>("hidden");
+
+  useEffect(() => {
+    if (phase !== "sent") {
+      setState("hidden");
+      return;
+    }
+    setState("visible");
+    const t1 = setTimeout(() => setState("fading"), 2200);
+    const t2 = setTimeout(() => setState("hidden"), 2600);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [phase]);
+
+  if (state === "hidden") return null;
+
+  return (
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        zIndex: 500,
+        pointerEvents: "none",
+        transition: "opacity 0.4s",
+        opacity: state === "visible" ? 1 : 0,
+      }}
+    >
+      <div
+        style={{
+          fontSize: 16,
+          fontFamily: "var(--font-letter), 'Gaegu', cursive",
+          color: "#5a3e2b",
+          textShadow: "0 1px 10px rgba(255,251,234,0.95), 0 0 20px rgba(255,251,234,0.8)",
+          letterSpacing: "0.02em",
+        }}
+      >
+        이제 산타 수염을 하나 뽑아주세요
+      </div>
+    </div>
+  );
+}
+
+// ── 카메라 컨트롤러 (Canvas 안에서만 useThree 사용 가능) ───────────────────
+function CameraController({
+  santaY,
+  cameraYOffset,
+  cameraZ,
+  targetYOffset,
+  cameraTilt,
+  paintMode,
+  floorCamX,
+  floorCamY,
+  floorCamZ,
+  floorTargetY,
+  cameraCmd,
+}: {
+  santaY: number;
+  cameraYOffset: number;
+  cameraZ: number;
+  targetYOffset: number;
+  cameraTilt: number;
+  paintMode: boolean;
+  floorCamX: number;
+  floorCamY: number;
+  floorCamZ: number;
+  floorTargetY: number;
+  cameraCmd: React.MutableRefObject<"floor" | "santa" | null>;
+}) {
+  const { camera, controls, size } = useThree();
+  const phase = useGameStore((s) => s.phase);
+  const prevPhaseRef = useRef<GamePhase>(phase);
+
+  const transRef = useRef({
+    active:      false,
+    t:           0,
+    fromPos:     new THREE.Vector3(),
+    fromTarget:  new THREE.Vector3(),
+    toPos:       new THREE.Vector3(),
+    toTarget:    new THREE.Vector3(),
+    dest:        "floor" as "floor" | "santa",
+  });
+
+  const nudgeRef = useRef({
+    active:     false,
+    t:          0,
+    fromTarget: new THREE.Vector3(),
+    toTarget:   new THREE.Vector3(),
+  });
+
+  // 산타 카메라 초기 설정 (floor 관련 phase에서는 카메라를 건드리지 않음)
+  useEffect(() => {
+    if (
+      phase === "floor" || phase === "revisit" ||
+      phase === "reading" || phase === "replying" ||
+      phase === "sending_reply" || phase === "strand_lit" || phase === "replied"
+    ) return;
+    if (!controls) return;
+    const aspect = size.width / size.height;
+    const responsiveZ = aspect >= 1 ? cameraZ : cameraZ / aspect;
+    const tiltRad = (cameraTilt * Math.PI) / 180;
+    const targetY = santaY + targetYOffset;
+    const camY   = targetY + cameraYOffset + responsiveZ * Math.sin(tiltRad);
+    const camZ   = responsiveZ * Math.cos(tiltRad);
+    camera.position.set(0, camY, camZ);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const orb = controls as any;
+    orb.target.set(0, targetY, 0);
+    orb.update();
+  }, [santaY, cameraYOffset, cameraZ, targetYOffset, cameraTilt, camera, controls, size, phase]);
+
+  // floor/revisit 전환 시작 / replied 시 산타로 복귀
+  useEffect(() => {
+    if (!controls) return;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const orb = controls as any;
+    const prevPhase = prevPhaseRef.current;
+    prevPhaseRef.current = phase;
+
+    const goToSanta = () => {
+      clearFloorLimits(orb);
+      nudgeRef.current.active = false;
+      const tr = transRef.current;
+      tr.fromPos.copy(camera.position);
+      tr.fromTarget.copy(orb.target);
+      const aspect = size.width / size.height;
+      const responsiveZ = aspect >= 1 ? cameraZ : cameraZ / aspect;
+      const tiltRad = (cameraTilt * Math.PI) / 180;
+      const targetY = santaY + targetYOffset;
+      const camY = targetY + cameraYOffset + responsiveZ * Math.sin(tiltRad);
+      const camZ = responsiveZ * Math.cos(tiltRad);
+      tr.toPos.set(0, camY, camZ);
+      tr.toTarget.set(0, targetY, 0);
+      tr.t = 0;
+      tr.dest = "santa";
+      tr.active = true;
+      orb.enabled = false;
+    };
+
+    if (phase === "floor" || phase === "revisit") {
+      const tr = transRef.current;
+      tr.fromPos.copy(camera.position);
+      tr.fromTarget.copy(orb.target);
+      tr.toPos.set(floorCamX, floorCamY, floorCamZ);
+      tr.toTarget.set(0, floorTargetY, 0);
+      tr.t = 0;
+      tr.dest = "floor";
+      tr.active = true;
+      nudgeRef.current.active = false;
+      orb.enabled = false;
+    } else if (phase === "replied") {
+      goToSanta();
+    } else if (phase === "sending_reply" || phase === "strand_lit") {
+      nudgeRef.current.active = false;
+      orb.enabled = false;
+    } else if (phase === "finish" && useGameStore.getState().strandDismissed) {
+      goToSanta();
+    } else if (
+      (phase === "writing" || phase === "intro") &&
+      (prevPhase === "revisit" || prevPhase === "floor")
+    ) {
+      // revisit/floor → writing 전환 시 산타로 카메라 복귀
+      goToSanta();
+    } else {
+      clearFloorLimits(orb);
+      nudgeRef.current.active = false;
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
+
+  // 전환 애니메이션 + 즉시 이동 버튼
+  useFrame((_, delta) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const orb = controls as any;
+    if (!orb) return;
+
+    // 개발용 즉시 이동
+    const cmd = cameraCmd.current;
+    if (cmd) {
+      cameraCmd.current = null;
+      transRef.current.active = false;
+      nudgeRef.current.active = false;
+      if (cmd === "floor") {
+        camera.position.set(floorCamX, floorCamY, floorCamZ);
+        orb.target.set(0, floorTargetY, 0);
+        applyFloorLimits(orb);
+      } else {
+        const aspect = size.width / size.height;
+        const rZ = aspect >= 1 ? cameraZ : cameraZ / aspect;
+        const tiltRad = (cameraTilt * Math.PI) / 180;
+        const tY = santaY + targetYOffset;
+        camera.position.set(0, tY + cameraYOffset + rZ * Math.sin(tiltRad), rZ * Math.cos(tiltRad));
+        orb.target.set(0, tY, 0);
+        clearFloorLimits(orb);
+      }
+      orb.enabled = true;
+      orb.update();
+      return;
+    }
+
+    // 전환 중 애니메이션
+    const tr = transRef.current;
+    if (tr.active) {
+      tr.t = Math.min(1, tr.t + delta / 1.5);
+      const e = easeInOut(tr.t);
+      camera.position.lerpVectors(tr.fromPos, tr.toPos, e);
+      orb.target.lerpVectors(tr.fromTarget, tr.toTarget, e);
+      orb.update();
+      if (tr.t >= 1) {
+        tr.active = false;
+        orb.enabled = true;
+        if (tr.dest === "floor") {
+          applyFloorLimits(orb);
+          // 선택된 수염 쪽으로 카메라 살짝 당기기
+          const selPos = useGameStore.getState().selectedFloorPos;
+          if (selPos) {
+            const nr = nudgeRef.current;
+            nr.fromTarget.copy(orb.target);
+            nr.toTarget.set(selPos[0] * 0.4, floorTargetY, selPos[2] * 0.4);
+            nr.t = 0;
+            nr.active = true;
+          }
+        }
+        // "santa" dest: floor limits 없음, orbit 자유롭게
+      }
+      return;
+    }
+
+    // 선택된 수염 쪽 카메라 넛지
+    const nr = nudgeRef.current;
+    if (nr.active) {
+      nr.t = Math.min(1, nr.t + delta / 0.9);
+      const e = easeInOut(nr.t);
+      orb.target.lerpVectors(nr.fromTarget, nr.toTarget, e);
+      orb.update();
+      if (nr.t >= 1) nr.active = false;
+    }
+  });
+
+  return <OrbitControls makeDefault enabled={!paintMode} />;
+}
+
+// ── 소원 crisis 오버레이 ─────────────────────────────────────────────────────
+function WishCrisisOverlay() {
+  const phase = useGameStore((s) => s.phase);
+  if (phase !== "crisis") return null;
+  return <CrisisOverlay />;
+}
+
+// ── 재방문: 답장 없을 때 (9-1) ────────────────────────────────────────────────
+function RevisitNoReplyCard() {
+  const phase              = useGameStore((s) => s.phase);
+  const myWishes           = useGameStore((s) => s.myWishes);
+  const restartFromWriting = useGameStore((s) => s.restartFromWriting);
+  const [dismissed, setDismissed] = useState(false);
+
+  if (phase !== "revisit") return null;
+  if (dismissed) return null;
+  if (myWishes.some((w) => w.reply_count > 0)) return null;
+
+  return (
+    <div
+      style={{
+        position: "fixed",
+        bottom: "14%",
+        left: "50%",
+        transform: "translateX(-50%)",
+        zIndex: 500,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: 14,
+        pointerEvents: "auto",
+        width: "min(88vw, 360px)",
+      }}
+    >
+      <div
+        style={{
+          background: "rgba(255,255,255,0.93)",
+          padding: "16px 28px",
+          borderRadius: 20,
+          fontSize: 14,
+          color: "#5a3e2b",
+          textAlign: "center",
+          lineHeight: 1.75,
+          boxShadow: "0 2px 20px rgba(0,0,0,0.1)",
+          fontFamily: "var(--font-letter), 'Gaegu', cursive",
+          width: "100%",
+          boxSizing: "border-box" as const,
+        }}
+      >
+        아직 당신의 산타가 오는 중이에요
+        <br />
+        소원을 또 빌겠습니까?
+      </div>
+      <div style={{ display: "flex", gap: 10, width: "100%" }}>
+        <button
+          onClick={restartFromWriting}
+          style={{
+            flex: 1,
+            padding: "12px 0",
+            borderRadius: 20,
+            border: "none",
+            background: "#c0392b",
+            color: "white",
+            fontSize: 14,
+            fontWeight: 700,
+            fontFamily: "var(--font-geist-sans), sans-serif",
+            cursor: "pointer",
+            touchAction: "manipulation",
+          }}
+        >
+          예
+        </button>
+        <button
+          onClick={() => setDismissed(true)}
+          style={{
+            flex: 1,
+            padding: "12px 0",
+            borderRadius: 20,
+            border: "1.5px solid rgba(165,140,100,0.4)",
+            background: "transparent",
+            color: "#7a5c3f",
+            fontSize: 14,
+            fontFamily: "var(--font-geist-sans), sans-serif",
+            cursor: "pointer",
+            touchAction: "manipulation",
+          }}
+        >
+          아니오
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── 메인 페이지 ──────────────────────────────────────────────────────────────
+export function HomeClient({ shareFrom }: HomeClientProps) {
+  const [expression, setExpression] = useState<Expression>("idle");
+  const [paintMode, setPaintMode]   = useState(false);
+
+  const cameraCmd = useRef<"floor" | "santa" | null>(null);
+
+  useControls("개발", {
+    "처음부터 다시": button(() => useGameStore.getState().reset()),
+    "바닥 보기":     button(() => { cameraCmd.current = "floor"; useGameStore.setState({ phase: "floor" }); }),
+    "산타 보기":     button(() => { cameraCmd.current = "santa"; }),
+    "내 소원 기록 지우기": button(() => {
+      clearMyWishes();
+      useGameStore.getState().reset();
+    }),
+  });
+
+  const { pull2Threshold } = useControls("산타 반응", {
+    pull2Threshold: { value: 0.6, min: 0, max: 1, step: 0.01, label: "pull2 기준값" },
+  });
+  const pull2ThresholdRef = useRef(pull2Threshold);
+  useEffect(() => { pull2ThresholdRef.current = pull2Threshold; }, [pull2Threshold]);
+
+  const phase = useGameStore((s) => s.phase);
+  const enterRevisit = useGameStore((s) => s.enterRevisit);
+
+  // ── URL ?w= / ?s= 처리 + 재방문 감지 (마운트 1회) ──────────────────────
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+
+    // ?w= 처리 (내 소원 복귀 토큰)
+    const wToken = params.get("w");
+    if (wToken) {
+      addOwnerToken(wToken);
+      params.delete("w");
+    }
+
+    // ?s= 처리 (공유 링크로 들어온 경우)
+    const sParam = params.get("s");
+    if (sParam) {
+      const sfId = parseInt(sParam, 10);
+      if (!isNaN(sfId) && sfId > 0) {
+        useGameStore.getState().setShareFrom(sfId);
+      }
+      params.delete("s");
+    } else if (shareFrom && shareFrom > 0) {
+      useGameStore.getState().setShareFrom(shareFrom);
+    }
+
+    const newSearch = params.toString();
+    window.history.replaceState(
+      {},
+      "",
+      newSearch ? `${window.location.pathname}?${newSearch}` : window.location.pathname,
+    );
+
+    // localStorage 토큰 확인 → 재방문 흐름
+    const tokens = getMyWishTokens();
+    if (tokens.length === 0) return;
+
+    fetch("/api/my-wishes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tokens }),
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((data: { wishes: MyWishData[] }) => {
+        if (data.wishes && data.wishes.length > 0) {
+          const readIds = Array.from(getReadReplyIds());
+          enterRevisit(data.wishes, readIds);
+        }
+      })
+      .catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── sending_reply → 1.15초 뒤 strand_lit (편지 날아가는 동안 카메라 바닥 유지)
+  useEffect(() => {
+    if (phase !== "sending_reply") return;
+    const t = setTimeout(() => useGameStore.getState().advanceToStrandLit(), 1150);
+    return () => clearTimeout(t);
+  }, [phase]);
+
+  // strand_lit → 1.5초 뒤 replied (캔디케인 충분히 보여준 뒤 산타로 복귀)
+  useEffect(() => {
+    if (phase !== "strand_lit") return;
+    const t = setTimeout(() => useGameStore.getState().sendReply(), 1500);
+    return () => clearTimeout(t);
+  }, [phase]);
+
+  // "replied": 인자한 웃음 → 2.5초 뒤 마무리로
+  useEffect(() => {
+    if (phase !== "replied") return;
+    setExpression("happy");
+    const t1 = setTimeout(() => setExpression("idle"), 2000);
+    const t2 = setTimeout(() => {
+      console.log("마무리로 이동");
+      useGameStore.getState().advanceToFinish();
+    }, 2500);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [phase]);
+
+  // "finish" (내려놓기로 왔을 때): 산타 살짝 시무룩
+  useEffect(() => {
+    if (phase !== "finish") return;
+    if (!useGameStore.getState().strandDismissed) return;
+    setExpression("pull1");
+    const t = setTimeout(() => setExpression("idle"), 2500);
+    return () => clearTimeout(t);
+  }, [phase]);
+
+  useEffect(() => {
+    return overlayStore.subscribe(() => {
+      // "replied" 중에는 happy 표정 보호
+      if (useGameStore.getState().phase === "replied") return;
+      const { pullState, pullTension } = overlayStore.get();
+      if (pullState !== "grabbing") { setExpression("idle"); return; }
+      if (pullTension <= 0) { setExpression("idle"); return; }
+      setExpression(pullTension > pull2ThresholdRef.current ? "pull2" : "pull1");
+    });
+  }, []);
+
+  const { santaY } = useControls("움직임", {
+    santaY: { value: 4.35, min: -3, max: 8, step: 0.05, label: "Y 위치" },
+  });
+
+  const { cameraYOffset, cameraZ, targetYOffset, cameraTilt } = useControls("카메라", {
+    cameraYOffset: { value: -0.20, min: -3, max: 3,  step: 0.05, label: "카메라 높이 보정" },
+    cameraZ:       { value:  3.5,  min: 1,  max: 15, step: 0.1,  label: "카메라 거리" },
+    targetYOffset: { value: -0.70, min: -3, max: 3,  step: 0.05, label: "바라보는 높이 보정" },
+    cameraTilt:    { value:  11,   min: 0,  max: 30, step: 1,    label: "내려다보는 각도 (°)" },
+  });
+
+  const { floorCamX, floorCamY, floorCamZ, floorTargetY } = useControls("바닥 카메라", {
+    floorCamX:    { value: 0,    min: -5, max: 5,  step: 0.1, label: "X" },
+    floorCamY:    { value: 0.5,  min: -3, max: 5,  step: 0.1, label: "Y" },
+    floorCamZ:    { value: 4.5,  min: 1,  max: 15, step: 0.1, label: "Z" },
+    floorTargetY: { value: -2.0, min: -4, max: 0,  step: 0.1, label: "목표 Y" },
+  });
+
+  return (
+    <div style={{ width: "100vw", height: "100vh", background: "#fffbea", touchAction: "none", overflow: "hidden" }}>
+      <DevPanel expression={expression} onSelect={setExpression} />
+      <GrabDebugOverlay />
+      <PullerHUDDisplay />
+      <FloorTapDebugDisplay />
+      <PerfHUDDisplay />
+      <LetterOverlayMounted />
+      <WishReadOverlayMounted />
+      <NoMatchOverlay />
+      <FinishOverlay />
+      <RevisitNoReplyCard />
+      <ReplyLetterOverlay />
+      <WishCrisisOverlay />
+      <PullHint />
+      <StrandInfoCard />
+      <ReplyBrightnessToast />
+      <Canvas camera={{ position: [0, 0.5, 5] }}>
+        <Environment preset="studio" />
+        <Suspense fallback={null}>
+          {/* [TEST] Float 일시 비활성화 — 클릭 판정 확인용 */}
+          {/* <Float speed={1.5} floatIntensity={0.6} rotationIntensity={0} floatingRange={[-0.1, 0.1]}> */}
+            <Santa
+              expression={expression}
+              onPaintModeChange={setPaintMode}
+              santaY={santaY}
+            />
+          {/* </Float> */}
+          <BeardFloor />
+          <BlobShadow />
+        </Suspense>
+        <CameraController
+          santaY={santaY}
+          cameraYOffset={cameraYOffset}
+          cameraZ={cameraZ}
+          targetYOffset={targetYOffset}
+          cameraTilt={cameraTilt}
+          paintMode={paintMode}
+          floorCamX={floorCamX}
+          floorCamY={floorCamY}
+          floorCamZ={floorCamZ}
+          floorTargetY={floorTargetY}
+          cameraCmd={cameraCmd}
+        />
+        <HudStrand />
+      </Canvas>
+    </div>
+  );
+}

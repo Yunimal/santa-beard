@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { getDeviceId, markReplyRead } from "@/lib/deviceId";
 import { PaperLines } from "./LetterOverlay";
+import { ShareSheet } from "./ShareSheet";
 
 type ReplyReportFlow = null | "selecting" | "submitting";
 
@@ -57,6 +58,7 @@ export function ReplyLetterOverlay() {
   const [doneReading, setDoneReading] = useState(false);
   const [toast, setToast]         = useState<string | null>(null);
   const [visible, setVisible]     = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const [reportedReplyIds, setReportedReplyIds] = useState<number[]>([]);
   const [replyReportFlow, setReplyReportFlow] = useState<ReplyReportFlow>(null);
@@ -466,7 +468,7 @@ export function ReplyLetterOverlay() {
               </div>
 
               <button
-                onClick={() => setToast("준비 중이에요")}
+                onClick={() => setShareOpen(true)}
                 style={{
                   width: "100%",
                   padding: "11px 0",
@@ -478,9 +480,13 @@ export function ReplyLetterOverlay() {
                   fontFamily: "var(--font-geist-sans), sans-serif",
                   cursor: "pointer",
                   touchAction: "manipulation",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 4,
                 }}
               >
-                공유하기
+                <span>↗</span> 수염 공범 만들기
               </button>
             </>
           )}
@@ -488,6 +494,12 @@ export function ReplyLetterOverlay() {
       </div>
 
       {toast && <Toast message={toast} />}
+      {shareOpen && (
+        <ShareSheet
+          wishId={readingMyWish?.id ?? null}
+          onClose={() => setShareOpen(false)}
+        />
+      )}
     </div>
   );
 }
