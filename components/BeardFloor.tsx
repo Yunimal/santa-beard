@@ -132,20 +132,21 @@ function MurmurScheduler({ strandPos }: { strandPos: THREE.Vector3 }) {
   const {
     freqMin, freqMax, noteDurMs, noteRateHz,
     attackMs, releaseMs, pitchBendUp, noteDrift,
-    phraseMin, phraseMax, pauseMin, pauseMax,
+    phraseMin, phraseMax, pauseMin, pauseMax, volume,
   } = useControls("웅얼거림", {
-    freqMin:      { value: 500,  min: 200, max: 1200, step: 10,   label: "음역 최저 Hz" },
-    freqMax:      { value: 800,  min: 300, max: 1600, step: 10,   label: "음역 최고 Hz" },
-    noteDurMs:    { value: 75,   min: 40,  max: 200,  step: 5,    label: "음 길이 ms" },
-    noteRateHz:   { value: 8,    min: 3,   max: 16,   step: 0.5,  label: "초당 음 개수" },
-    attackMs:     { value: 7,    min: 1,   max: 30,   step: 1,    label: "페이드인 ms" },
-    releaseMs:    { value: 40,   min: 10,  max: 100,  step: 5,    label: "페이드아웃 ms" },
-    pitchBendUp:  { value: 1.5,  min: 0,   max: 4,    step: 0.25, label: "음 안 위로 휨 (반음)" },
-    noteDrift:    { value: 2.0,  min: 0,   max: 6,    step: 0.25, label: "음간 변화 폭 (반음)" },
-    phraseMin:    { value: 4,    min: 2,   max: 12,   step: 1,    label: "구절 최소 음절" },
-    phraseMax:    { value: 9,    min: 3,   max: 18,   step: 1,    label: "구절 최대 음절" },
-    pauseMin:     { value: 0.20, min: 0.05, max: 1.0, step: 0.05, label: "쉬기 최소 s" },
-    pauseMax:     { value: 0.50, min: 0.1,  max: 2.0, step: 0.05, label: "쉬기 최대 s" },
+    freqMin:      { value: 550,  min: 200,  max: 1200, step: 10,   label: "음역 최저 Hz" },
+    freqMax:      { value: 780,  min: 300,  max: 1600, step: 10,   label: "음역 최고 Hz" },
+    noteDurMs:    { value: 200,  min: 40,   max: 400,  step: 5,    label: "음 길이 ms" },
+    noteRateHz:   { value: 7.5,  min: 3,    max: 16,   step: 0.5,  label: "초당 음 개수" },
+    attackMs:     { value: 7,    min: 1,    max: 30,   step: 1,    label: "페이드인 ms" },
+    releaseMs:    { value: 35,   min: 10,   max: 100,  step: 5,    label: "페이드아웃 ms" },
+    pitchBendUp:  { value: 2.25, min: 0,    max: 4,    step: 0.25, label: "음 안 위로 휨 (반음)" },
+    noteDrift:    { value: 2.0,  min: 0,    max: 6,    step: 0.25, label: "음간 변화 폭 (반음)" },
+    phraseMin:    { value: 7,    min: 2,    max: 12,   step: 1,    label: "구절 최소 음절" },
+    phraseMax:    { value: 13,   min: 3,    max: 18,   step: 1,    label: "구절 최대 음절" },
+    pauseMin:     { value: 0.20, min: 0.05, max: 1.0,  step: 0.05, label: "쉬기 최소 s" },
+    pauseMax:     { value: 0.80, min: 0.1,  max: 2.0,  step: 0.05, label: "쉬기 최대 s" },
+    volume:       { value: 0.12, min: 0.01, max: 0.40, step: 0.01, label: "볼륨" },
   });
 
   useEffect(() => {
@@ -171,9 +172,9 @@ function MurmurScheduler({ strandPos }: { strandPos: THREE.Vector3 }) {
   }, []);
 
   useFrame(({ camera }) => {
-    const dist = camera.position.distanceTo(strandPos);
-    const vol  = Math.max(0.08, Math.min(0.28, 0.20 / Math.max(1, dist * 0.35)));
-    setMurmurVolume(vol);
+    const dist    = camera.position.distanceTo(strandPos);
+    const spatial = Math.max(0.4, Math.min(1.0, 1.0 / Math.max(1, dist * 0.35)));
+    setMurmurVolume(volume * spatial);
   });
 
   return null;
