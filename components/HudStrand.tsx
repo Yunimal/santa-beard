@@ -128,7 +128,7 @@ export function HudStrand() {
   const strandCurl      = useGameStore((s) => s.strandCurl);
 
   const { hudTop, hudLength } = useControls("수염 영수증", {
-    hudTop:    { value: 0.30, min: 0.00, max: 0.60, step: 0.01, label: "세로 위치 (위에서 비율)" },
+    hudTop:    { value: 0.24, min: 0.00, max: 0.60, step: 0.01, label: "세로 위치 (위에서 비율)" },
     hudLength: { value: 0.35, min: 0.10, max: 0.70, step: 0.01, label: "길이 (화면 높이 비율)" },
   });
 

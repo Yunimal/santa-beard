@@ -71,7 +71,7 @@ function CardContent() {
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "flex-end",
-        paddingBottom: "5%",
+        paddingBottom: "30%",
         cursor: "pointer",
         WebkitTapHighlightColor: "transparent",
         opacity,
@@ -81,7 +81,9 @@ function CardContent() {
     >
       <div
         style={{
-          background: "#fdf8ef",
+          background: "rgba(253, 248, 239, 0.85)",
+          backdropFilter: "blur(12px)",
+          WebkitBackdropFilter: "blur(12px)",
           padding: "18px 32px 14px",
           borderRadius: 14,
           textAlign: "center",
