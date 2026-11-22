@@ -3,7 +3,7 @@ import type { WishItem } from "@/components/mockWishes";
 
 export type GamePhase =
   | "intro" | "writing" | "sent" | "pulled" | "receipt"
-  | "floor" | "reading" | "replying" | "sending_reply" | "strand_lit" | "replied" | "finish"
+  | "floor" | "reading" | "replying" | "sending_reply" | "replied" | "finish"
   | "revisit" | "crisis";
 
 export interface MyWishReply {
@@ -47,14 +47,9 @@ interface GameState {
   noMatchAvailable: boolean;
   noMatchReason: string | null;
 
-  // 답장 결과 (서버 응답)
-  brightnessIncrease: number | null;
-  replyColor: string | null;
+  // 답장 결과
   myWishReplied: boolean;
   replyReverted: number; // 오류 시 증가 → BeardFloor가 감지해 캔디 되돌림
-
-  // 내 수염 바닥 위치 (strand_lit 카메라 연출용)
-  myWishFloorPos: [number, number, number] | null;
 
   // 재방문 흐름
   myWishes: MyWishData[];
@@ -81,7 +76,6 @@ interface GameState {
   dismissWish: () => void;
   beginSendReply: () => void;
   revertSendReply: () => void;
-  advanceToStrandLit: () => void;
   sendReply: () => void;
   advanceToFinish: () => void;
   restartFromWriting: () => void;
@@ -89,12 +83,11 @@ interface GameState {
   revertToWriting: () => void;
   clearApiError: () => void;
   setNoMatch: (reason?: string) => void;
-  setMyWishFloorPos: (pos: [number, number, number]) => void;
   triggerCrisis: () => void;
   setWishAbusive: () => void;
   clearWishAbusive: () => void;
   setWishDailyLimit: () => void;
-  setReplyResult: (brightnessIncrease: number, replyColor: string) => void;
+  setReplyResult: () => void;
 
   // ?s= 공유 링크로 들어온 경우
   shareFrom: number | null;
@@ -132,9 +125,6 @@ export const useGameStore = create<GameState>((set) => ({
   wishDailyLimit: false,
   noMatchAvailable: false,
   noMatchReason: null,
-  myWishFloorPos: null,
-  brightnessIncrease: null,
-  replyColor: null,
   myWishReplied: false,
   replyReverted: 0,
   myWishes: [],
@@ -152,8 +142,8 @@ export const useGameStore = create<GameState>((set) => ({
     selectedFloorPos: null, selectedWish: null, strandDismissed: false,
     wishId: null, ownerToken: null, thickPct: null, curlPct: null, wishType: null,
     wishApiError: false, wishAbusive: false, wishDailyLimit: false,
-    noMatchAvailable: false, noMatchReason: null, myWishFloorPos: null,
-    brightnessIncrease: null, replyColor: null, myWishReplied: false,
+    noMatchAvailable: false, noMatchReason: null,
+    myWishReplied: false,
     receiptThickness: 0, receiptCurl: 0, receiptReady: false,
     myWishes: [], readingMyWish: null, readReplyIds: [],
   })),
@@ -168,7 +158,6 @@ export const useGameStore = create<GameState>((set) => ({
   dismissWish:        () => set({ phase: "finish", strandDismissed: true }),
   beginSendReply:     () => set({ phase: "sending_reply" }),
   revertSendReply:    () => set((s) => ({ phase: "replying", replyReverted: s.replyReverted + 1 })),
-  advanceToStrandLit: () => set({ phase: "strand_lit" }),
   sendReply:          () => set({ phase: "replied" }),
   advanceToFinish:    () => set({ phase: "finish" }),
   restartFromWriting: () => set((s) => ({
@@ -176,8 +165,8 @@ export const useGameStore = create<GameState>((set) => ({
     strandDismissed: false, mountKey: s.mountKey + 1,
     wishId: null, ownerToken: null, thickPct: null, curlPct: null, wishType: null,
     wishApiError: false, wishAbusive: false, wishDailyLimit: false,
-    noMatchAvailable: false, noMatchReason: null, myWishFloorPos: null,
-    brightnessIncrease: null, replyColor: null, myWishReplied: false,
+    noMatchAvailable: false, noMatchReason: null,
+    myWishReplied: false,
     receiptThickness: 0, receiptCurl: 0, receiptReady: false,
     myWishes: [], readingMyWish: null,
   })),
@@ -186,13 +175,11 @@ export const useGameStore = create<GameState>((set) => ({
   revertToWriting:   () => set((s) => ({ phase: "writing", wishApiError: true, mountKey: s.mountKey + 1 })),
   clearApiError:     () => set({ wishApiError: false }),
   setNoMatch:        (reason) => set({ noMatchAvailable: true, noMatchReason: reason ?? null }),
-  setMyWishFloorPos: (pos) => set({ myWishFloorPos: pos }),
   triggerCrisis:     () => set({ phase: "crisis" }),
   setWishAbusive:    () => set((s) => ({ phase: "writing", wishAbusive: true, mountKey: s.mountKey + 1 })),
   clearWishAbusive:  () => set({ wishAbusive: false }),
   setWishDailyLimit: () => set((s) => ({ phase: "writing", wishDailyLimit: true, mountKey: s.mountKey + 1 })),
-  setReplyResult:  (brightnessIncrease, replyColor) =>
-    set({ brightnessIncrease, replyColor, myWishReplied: true }),
+  setReplyResult:  () => set({ myWishReplied: true }),
 
   setShareFrom: (n) => set({ shareFrom: n }),
 

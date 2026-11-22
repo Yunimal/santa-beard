@@ -186,8 +186,8 @@ export function WishReadOverlay() {
         return;
       }
 
-      // 성공 → 결과 저장 (phase는 이미 sending_reply, 색은 strand_lit에서 보정)
-      setReplyResult(data.brightnessIncrease ?? 0, data.replyColor ?? "red");
+      // 성공 → 답장 완료 처리
+      setReplyResult();
     } catch {
       returnWithError("retry");
     }

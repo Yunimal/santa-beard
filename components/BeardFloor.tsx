@@ -268,7 +268,6 @@ export function BeardFloor() {
   const readingMyWish       = useGameStore(s => s.readingMyWish);
   const openMyWishReply     = useGameStore(s => s.openMyWishReply);
   const replyReverted       = useGameStore(s => s.replyReverted);
-  const setMyWishFloorPos   = useGameStore(s => s.setMyWishFloorPos);
 
   // 서버 데이터 상태
   const [serverStrands, setServerStrands] = useState<FloorApiStrand[]>([]);
@@ -424,29 +423,6 @@ export function BeardFloor() {
     selectedMat.dispose(); myWishMat.dispose();
   }, [normalMat, dimMat, redMat, greenMat, selectedMat, myWishMat]);
 
-  // 내 수염 반짝 소재 (strand_lit 연출용)
-  const myWishFlashMat = useMemo(() => {
-    const mat = new THREE.MeshPhysicalMaterial({
-      color: "#f4efe6",
-      roughness: 0.4, metalness: 0,
-      clearcoat: 0.4, clearcoatRoughness: 0.3,
-      emissive: new THREE.Color("#e8a050"),
-      emissiveIntensity: 0.4,
-      toneMapped: false,
-    });
-    return mat;
-  }, []);
-  useEffect(() => () => { myWishFlashMat.dispose(); }, [myWishFlashMat]);
-
-  type MyWishFlashMode = "off" | "flashing" | "floating" | "landing" | "resting";
-  const myWishFlashRef     = useRef<{ mode: MyWishFlashMode; flashProg: number; floatProg: number }>({ mode: "off", flashProg: 0, floatProg: 0 });
-  const myWishFlashMeshRef = useRef<THREE.InstancedMesh | null>(null);
-  const myWishGlowRef      = useRef<THREE.Sprite | null>(null);
-  const myWishLightRef     = useRef<THREE.PointLight | null>(null);
-  const myWishAnimRef      = useRef({ s: 1, quat: new THREE.Quaternion(), baseY: FLOOR_WORLD_Y, x: 0, z: 0 });
-  const myWishGlowTexture  = useMemo(() => makeGlowTexture(), []);
-  useEffect(() => () => { myWishGlowTexture.dispose(); }, [myWishGlowTexture]);
-
   // 답장 수염 단색 소재
   const candyData = useMemo(() => {
     const mat = new THREE.MeshPhysicalMaterial({
@@ -464,10 +440,10 @@ export function BeardFloor() {
   type CandyMode = "off" | "flash" | "steady" | "settling" | "settled";
   const candyRef = useRef<{ mode: CandyMode; flashProg: number }>({ mode: "off", flashProg: 0 });
 
-  // ── floor/revisit/strand_lit 단계에서 나머지 수염 어둡게 ─────────────────────────
+  // ── floor/revisit 단계에서 나머지 수염 어둡게 ────────────────────────────────
   // redMat/greenMat 색은 다른 로직에 의해 덮어써질 수 있으므로 항상 명시적으로 유지
   useEffect(() => {
-    const dimC = (phase === "floor" || phase === "revisit" || phase === "strand_lit") ? dimColorFloor : "#f4efe6";
+    const dimC = (phase === "floor" || phase === "revisit") ? dimColorFloor : "#f4efe6";
     normalMat.color.set(dimC);
     dimMat.color.set(dimC);
     redMat.color.set("#D40004");
@@ -476,57 +452,6 @@ export function BeardFloor() {
 
   // ── 서버 데이터 → FloorStrand 배열 변환 (장식용 패딩 포함) ─────────────────
   const hillWidth = floorSpread * floorSpread * 0.89;
-
-  // 내 수염 위치 (wishId → 결정론적, hillWidth 선언 이후)
-  const myWishPosDatum = useMemo(() => {
-    if (!wishId) return null;
-    return seededStrandPos(wishId, floorSpread, floorPeakH, hillWidth);
-  }, [wishId, floorSpread, floorPeakH, hillWidth]);
-
-  const myWishGeoIdx = useMemo(() => {
-    if (!wishId) return 0;
-    const curl = serverStrands.find(s => s.id === wishId)?.curl ?? 0.5;
-    return Math.min(NUM_BUCKETS - 1, Math.floor(curl * NUM_BUCKETS));
-  }, [wishId, serverStrands]);
-
-  // 카메라 연출용 바닥 위치를 store에 저장
-  useEffect(() => {
-    if (!wishId || !myWishPosDatum) {
-      if (wishId) devLog("내 수염 못 찾음: 위치 계산 실패 (wishId=" + wishId + ")");
-      return;
-    }
-    const pos: [number, number, number] = [myWishPosDatum.x, FLOOR_WORLD_Y + myWishPosDatum.yOff, myWishPosDatum.z];
-    devLog(`내 수염 위치: ${pos[0].toFixed(2)}, ${pos[1].toFixed(2)}, ${pos[2].toFixed(2)}`);
-    setMyWishFloorPos(pos);
-  }, [wishId, myWishPosDatum, setMyWishFloorPos]);
-
-  // 내 수염 애니메이션 캐시 갱신
-  useEffect(() => {
-    if (!myWishPosDatum || !wishId) return;
-    const thickness = serverStrands.find(s => s.id === wishId)?.thickness ?? 0.5;
-    const s = STRAND_SCALE * (0.8 + thickness * 0.4);
-    const quat = new THREE.Quaternion();
-    quat.setFromEuler(new THREE.Euler(
-      -Math.PI / 2 + myWishPosDatum.tiltX, myWishPosDatum.rotY, myWishPosDatum.tiltZ, "YXZ",
-    ));
-    myWishAnimRef.current = { s, quat, baseY: FLOOR_WORLD_Y + myWishPosDatum.yOff, x: myWishPosDatum.x, z: myWishPosDatum.z };
-  }, [myWishPosDatum, wishId, serverStrands]);
-
-  // strand_lit 진입/이탈 시 연출 상태 관리
-  useEffect(() => {
-    const flash = myWishFlashRef.current;
-    if (phase === "strand_lit" && wishId) {
-      myWishFlashRef.current = { mode: "flashing", flashProg: 0, floatProg: 0 };
-    } else if (phase === "replied" || phase === "finish") {
-      // 떠 있으면 내려앉기, 반짝 중이면 바로 내려앉기
-      if (flash.mode === "floating" || flash.mode === "flashing") {
-        myWishFlashRef.current = { ...flash, mode: "landing" };
-      }
-      // landing/resting 중이면 그대로 둠
-    } else {
-      myWishFlashRef.current = { mode: "off", flashProg: 0, floatProg: 0 };
-    }
-  }, [phase, wishId]);
 
   const allFloorStrands = useMemo<FloorStrand[]>(() => {
     // revisit 모드에서는 내 소원 수염을 별도로 렌더링하므로 중복 제거
@@ -718,7 +643,7 @@ export function BeardFloor() {
       riseRef.current = { mode: "rising", progress: 0 };
     } else if (
       phase !== "replying" && phase !== "sending_reply" &&
-      phase !== "strand_lit" && phase !== "replied"
+      phase !== "replied"
     ) {
       const m = riseRef.current.mode;
       if (m !== "sniffling" && m !== "gone") riseRef.current.mode = "idle";
@@ -743,23 +668,6 @@ export function BeardFloor() {
     if (mesh) (mesh as THREE.InstancedMesh).material = candyData.mat;
   }, [phase, candyData, serverStrands]);
 
-  // strand_lit: 서버 응답 색으로 보정 (sending_reply 미리보기와 다를 경우)
-  useEffect(() => {
-    if (phase !== "strand_lit") return;
-    const { replyColor } = useGameStore.getState();
-    const col = replyColor === "green" ? "#1D9641" : "#D40004";
-    candyData.mat.color.set(col);
-    candyData.mat.emissive.set(col);
-    if (candyRef.current.mode === "off") {
-      // sending_reply useEffect가 미처 실행되지 않은 경우 여기서 적용
-      candyData.mat.emissiveIntensity = 2.5;
-      candyRef.current = { mode: "settling", flashProg: 0 };
-      riseRef.current  = { mode: "settling", progress: 0 };
-      const mesh = selectedMeshRef.current;
-      if (mesh) (mesh as THREE.InstancedMesh).material = candyData.mat;
-    }
-  }, [phase, candyData]);
-
   // replyReverted: 오류 시 캔디 되돌리기
   useEffect(() => {
     if (!replyReverted) return;
@@ -778,7 +686,6 @@ export function BeardFloor() {
     if (mountKey === 0) return;
     candyRef.current = { mode: "off", flashProg: 0 };
     riseRef.current  = { mode: "idle", progress: 0 };
-    myWishFlashRef.current = { mode: "off", flashProg: 0, floatProg: 0 };
     const mesh = selectedMeshRef.current;
     if (mesh) (mesh as THREE.InstancedMesh).material = selectedMat;
   }, [mountKey, selectedMat]);
@@ -887,91 +794,6 @@ export function BeardFloor() {
     m4Ref.current.compose(posVecRef.current, a.quat, sclVecRef.current);
     mesh.setMatrixAt(0, m4Ref.current);
     mesh.instanceMatrix.needsUpdate = true;
-
-    // ── 내 수염 반짝/둥둥 애니메이션 (strand_lit 연출) ─────────────────────
-    const MY_FLOAT_H   = 0.30;
-    const MY_FLOAT_AMP = 0.05;
-    const MY_FLOAT_SPD = 0.5;
-
-    const myFlash     = myWishFlashRef.current;
-    const myFlashMesh = myWishFlashMeshRef.current;
-    const myGlow      = myWishGlowRef.current;
-    const myLight     = myWishLightRef.current;
-
-    if (myFlash.mode !== "off") {
-      const wa = myWishAnimRef.current;
-      let myFloatY  = 0;
-      let meshScale = wa.s;
-
-      if (myFlash.mode === "flashing") {
-        // 떠오르기 (0.5s)
-        myFlash.floatProg = Math.min(1, myFlash.floatProg + delta / 0.5);
-        myFloatY = easeOutCubic(myFlash.floatProg) * MY_FLOAT_H;
-        // 반짝: 0.4→8.0 (0~0.15구간), 8.0→0.4 (0.15~1.0구간) 총 1.0s
-        myFlash.flashProg = Math.min(1, myFlash.flashProg + delta / 1.0);
-        const fp = myFlash.flashProg;
-        if (fp < 0.15) {
-          const r = fp / 0.15;
-          myWishFlashMat.emissiveIntensity = 0.4 + r * 7.6;
-          meshScale = wa.s * (1 + r * 0.35);
-        } else {
-          const r = (fp - 0.15) / 0.85;
-          myWishFlashMat.emissiveIntensity = 8.0 * (1 - r) + 0.4 * r;
-          meshScale = wa.s * (1.35 - r * 0.35);
-        }
-        if (myFlash.flashProg >= 1) {
-          myFlash.mode      = "floating";
-          myFlash.floatProg = 1;
-          myWishFlashMat.emissiveIntensity = 0.4;
-        }
-      } else if (myFlash.mode === "floating") {
-        myFloatY = MY_FLOAT_H + MY_FLOAT_AMP * Math.sin(t * MY_FLOAT_SPD * Math.PI * 2);
-        myWishFlashMat.emissiveIntensity = 0.4;
-      } else if (myFlash.mode === "landing") {
-        myFlash.floatProg = Math.max(0, myFlash.floatProg - delta / 0.5);
-        myFloatY = easeOutCubic(myFlash.floatProg) * MY_FLOAT_H;
-        myWishFlashMat.emissiveIntensity = 0.4;
-        if (myFlash.floatProg <= 0) myFlash.mode = "resting";
-      } else { // resting
-        myFloatY = 0;
-        myWishFlashMat.emissiveIntensity = 0.4;
-      }
-
-      if (myFlashMesh) {
-        posVecRef.current.set(wa.x, wa.baseY + myFloatY, wa.z);
-        sclVecRef.current.setScalar(meshScale);
-        m4Ref.current.compose(posVecRef.current, wa.quat, sclVecRef.current);
-        myFlashMesh.setMatrixAt(0, m4Ref.current);
-        myFlashMesh.instanceMatrix.needsUpdate = true;
-        myFlashMesh.count = 1;
-      }
-      // 글로우 스프라이트: flashing/floating/landing 중에만 (resting은 꺼짐)
-      if (myGlow) {
-        if (myFlash.mode !== "resting") {
-          myGlow.position.set(wa.x, wa.baseY + myFloatY - 0.05, wa.z);
-          myGlow.scale.setScalar(1.3 + 0.2 * Math.sin(t * 0.6 * Math.PI * 2));
-          myGlow.visible = true;
-        } else {
-          myGlow.visible = false;
-        }
-      }
-      // 스포트라이트: flashing/floating/landing 중에만
-      if (myLight) {
-        if (myFlash.mode !== "resting") {
-          myLight.position.set(wa.x, wa.baseY + myFloatY + 2.2, wa.z);
-          myLight.visible = true;
-        } else {
-          myLight.visible = false;
-        }
-      }
-    } else {
-      if (myFlashMesh) {
-        myFlashMesh.count = 0;
-        myFlashMesh.instanceMatrix.needsUpdate = true;
-      }
-      if (myGlow)  myGlow.visible  = false;
-      if (myLight) myLight.visible = false;
-    }
   });
 
   // ── JSX ──────────────────────────────────────────────────────────────────
@@ -1018,32 +840,6 @@ export function BeardFloor() {
         ref={el => { selectedMeshRef.current = el; }}
         args={[geos[selectedGeoIdx], selectedMat, 1]}
         raycast={() => null}
-      />
-      {/* strand_lit: 내 수염 반짝 (flash mesh) */}
-      <instancedMesh
-        key={`myWishFlash-${myWishGeoIdx}`}
-        ref={el => { myWishFlashMeshRef.current = el; }}
-        args={[geos[myWishGeoIdx], myWishFlashMat, 1]}
-        raycast={() => null}
-      />
-      {/* strand_lit: 내 수염 글로우 스프라이트 (useFrame이 위치/가시성 제어) */}
-      <sprite ref={el => { myWishGlowRef.current = el; }} visible={false}>
-        <spriteMaterial
-          map={myWishGlowTexture}
-          transparent
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-          opacity={0.9}
-        />
-      </sprite>
-      {/* strand_lit: 내 수염 스포트라이트 (useFrame이 위치/가시성 제어) */}
-      <pointLight
-        ref={(el: THREE.PointLight | null) => { myWishLightRef.current = el; }}
-        color="#ffd070"
-        intensity={3.0}
-        distance={3.5}
-        decay={2}
-        visible={false}
       />
       {/* revisit 모드: 내 소원 수염 (오렌지 글로우) + 편지 봉투 */}
       {phase === "revisit" && myWishes.map((wish) => {
