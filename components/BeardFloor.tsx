@@ -368,17 +368,17 @@ export function BeardFloor() {
   }), []);
 
   const redMat = useMemo(() => new THREE.MeshPhysicalMaterial({
-    color: "#cc3333", roughness: 0.35, metalness: 0,
-    clearcoat: 0.5, clearcoatRoughness: 0.2,
-    emissive: new THREE.Color("#aa1111"),
-    emissiveIntensity: 0.6,
+    color: "#c4545a", roughness: 0.55, metalness: 0,
+    clearcoat: 0.3, clearcoatRoughness: 0.4,
+    emissive: new THREE.Color("#8b3035"),
+    emissiveIntensity: 0.2,
   }), []);
 
   const greenMat = useMemo(() => new THREE.MeshPhysicalMaterial({
-    color: "#33aa44", roughness: 0.35, metalness: 0,
-    clearcoat: 0.5, clearcoatRoughness: 0.2,
-    emissive: new THREE.Color("#116622"),
-    emissiveIntensity: 0.6,
+    color: "#6f9a72", roughness: 0.55, metalness: 0,
+    clearcoat: 0.3, clearcoatRoughness: 0.4,
+    emissive: new THREE.Color("#4a7050"),
+    emissiveIntensity: 0.2,
   }), []);
 
   const selectedMat = useMemo(() => {
@@ -415,11 +415,11 @@ export function BeardFloor() {
   // 답장 수염 단색 소재
   const candyData = useMemo(() => {
     const mat = new THREE.MeshPhysicalMaterial({
-      roughness: 0.2, metalness: 0,
-      clearcoat: 0.9, clearcoatRoughness: 0.1,
-      color: "#cc1111",
-      emissive: new THREE.Color("#cc1111"),
-      emissiveIntensity: 5.0,
+      roughness: 0.5, metalness: 0,
+      clearcoat: 0.5, clearcoatRoughness: 0.3,
+      color: "#c4545a",
+      emissive: new THREE.Color("#c4545a"),
+      emissiveIntensity: 3.5,
       toneMapped: false,
     });
     return { mat };
@@ -624,7 +624,7 @@ export function BeardFloor() {
   useEffect(() => {
     if (phase !== "strand_lit") return;
     const { replyColor } = useGameStore.getState();
-    const col = replyColor === "green" ? "#11aa11" : "#cc1111";
+    const col = replyColor === "green" ? "#6f9a72" : "#c4545a";
     candyData.mat.color.set(col);
     candyData.mat.emissive.set(col);
     candyRef.current = { mode: "flash", flashProg: 0 };

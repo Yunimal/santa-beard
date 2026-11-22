@@ -21,14 +21,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'invalid' }, { status: 400 });
   }
 
-  // 하루 답장 제한 (device_id 기준 30개, 한국 시간 자정 기준)
-  const limitReached = await checkReplyLimit(device_id);
+  // 하루 답장 제한 + 안전 검사 병렬 실행
+  const [limitReached, safety] = await Promise.all([
+    checkReplyLimit(device_id),
+    checkSafety(text.trim()),
+  ]);
+
   if (limitReached) {
     return NextResponse.json({ error: 'daily_limit' }, { status: 429 });
   }
-
-  // 안전 검사
-  const safety = await checkSafety(text.trim());
   if (safety === 'abusive') {
     return NextResponse.json({ error: 'abusive' }, { status: 422 });
   }

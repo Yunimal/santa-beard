@@ -5,7 +5,7 @@ import { getDeviceId } from "@/lib/deviceId";
 import { PaperLines } from "./LetterOverlay";
 import { CrisisOverlay } from "./CrisisOverlay";
 
-type AnimState = "entering" | "floating" | "flying" | "dismissing" | "gone";
+type AnimState = "entering" | "floating" | "flying" | "returning" | "dismissing" | "gone";
 type ReplyError = "full" | "retry" | "abusive" | "crisis" | "daily_limit" | null;
 type ReportFlow = null | "selecting" | "submitting" | "reported";
 
@@ -33,7 +33,7 @@ export function WishReadOverlay() {
   const [reportFlow, setReportFlow] = useState<ReportFlow>(null);
   const [selectedReason, setSelectedReason] = useState("");
   const dismissFiredRef = useRef(false);
-  const textareaRef     = useRef<HTMLTextAreaElement>(null);
+  const inputRef        = useRef<HTMLInputElement>(null);
 
   // 마운트 직후 fade-in
   useEffect(() => {
@@ -50,7 +50,7 @@ export function WishReadOverlay() {
   // 답장 입력창 자동 포커스
   useEffect(() => {
     if (phase !== "replying") return;
-    const t = setTimeout(() => textareaRef.current?.focus(), 80);
+    const t = setTimeout(() => inputRef.current?.focus(), 80);
     return () => clearTimeout(t);
   }, [phase]);
 
@@ -67,6 +67,7 @@ export function WishReadOverlay() {
 
   const getAnimation = (): string => {
     if (animState === "flying")     return "letterReplyFly 1.1s ease-in forwards";
+    if (animState === "returning")  return "letterReplyReturn 0.9s ease-out forwards";
     if (animState === "dismissing") return "letterDismiss 0.65s ease-in forwards";
     if (animState === "floating")   return "letterFloat 3.4s ease-in-out infinite";
     return "none";
@@ -131,6 +132,21 @@ export function WishReadOverlay() {
       return;
     }
 
+    // 즉시 날아가는 연출 시작 — 서버 응답은 뒤에서 기다림
+    setAnimState("flying");
+
+    const returnWithError = (errorType: ReplyError, finishDelay?: number) => {
+      setAnimState("returning");
+      setTimeout(() => {
+        setSending(false);
+        setAnimState("floating");
+        setReplyError(errorType);
+      }, 900);
+      if (finishDelay != null) {
+        setTimeout(() => advanceToFinish(), 900 + finishDelay);
+      }
+    };
+
     try {
       const res = await fetch("/api/replies", {
         method:  "POST",
@@ -147,31 +163,29 @@ export function WishReadOverlay() {
 
       if (!res.ok) {
         if (data.error === "full") {
-          setReplyError("full");
-          setTimeout(() => { advanceToFinish(); }, 2000);
+          returnWithError("full", 2000);
         } else if (res.status === 429 && data.error === "daily_limit") {
-          setSending(false);
-          setReplyError("daily_limit");
-          setTimeout(() => { advanceToFinish(); }, 2500);
+          returnWithError("daily_limit", 2500);
         } else if (res.status === 422 && data.error === "abusive") {
-          setSending(false);
-          setReplyError("abusive");
+          returnWithError("abusive");
         } else if (res.status === 422 && data.error === "crisis") {
-          setSending(false);
-          setReplyError("crisis");
+          // crisis: 편지 돌아온 뒤 오버레이로 전환
+          setAnimState("returning");
+          setTimeout(() => {
+            setSending(false);
+            setReplyError("crisis");
+          }, 900);
         } else {
-          setSending(false);
-          setReplyError("retry");
+          returnWithError("retry");
         }
         return;
       }
 
-      // 성공 → 결과 저장 후 편지 날아가는 애니메이션 시작
+      // 성공 → 결과 저장 (편지는 이미 날아가는 중)
       setReplyResult(data.brightnessIncrease ?? 0, data.replyColor ?? "red");
       beginSendReply();
     } catch {
-      setSending(false);
-      setReplyError("retry");
+      returnWithError("retry");
     }
   };
 
@@ -272,22 +286,27 @@ export function WishReadOverlay() {
             </p>
           )}
 
-          {/* 답장 입력칸 (replying phase) */}
-          {phase === "replying" && (
+          {/* 답장 입력칸 (replying phase, 편지가 떠 있을 때만) */}
+          {phase === "replying" && animState === "floating" && (
             <div style={{ marginBottom: 6 }}>
-              <textarea
-                ref={textareaRef}
+              <input
+                ref={inputRef}
+                type="text"
                 value={replyText}
                 onChange={(e) => {
                   if (replyError === "abusive") setReplyError(null);
                   setReplyText(e.target.value.slice(0, MAX_REPLY));
                 }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    handleSendReply();
+                  }
+                }}
                 placeholder="따뜻한 한 마디를 남겨주세요"
-                rows={3}
-                disabled={sending || replyError === "full" || replyError === "daily_limit"}
+                disabled={replyError === "full" || replyError === "daily_limit"}
                 style={{
                   width: "100%",
-                  resize: "none",
                   border: "none",
                   borderBottom: "1.5px solid rgba(165,140,100,0.35)",
                   background: "transparent",
@@ -300,7 +319,6 @@ export function WishReadOverlay() {
                   boxSizing: "border-box",
                   caretColor: "#c0392b",
                   touchAction: "manipulation",
-                  opacity: sending ? 0.6 : 1,
                 }}
               />
               <div
@@ -322,27 +340,27 @@ export function WishReadOverlay() {
                 </span>
                 <button
                   onClick={handleSendReply}
-                  disabled={!replyText.trim() || sending || replyError === "full" || replyError === "daily_limit"}
+                  disabled={!replyText.trim() || replyError === "full" || replyError === "daily_limit"}
                   style={{
                     padding: "9px 22px",
                     borderRadius: 20,
                     border: "none",
-                    background: (!replyText.trim() || sending || replyError === "full" || replyError === "daily_limit")
+                    background: (!replyText.trim() || replyError === "full" || replyError === "daily_limit")
                       ? "rgba(0,0,0,0.08)"
                       : "#c0392b",
-                    color: (!replyText.trim() || sending || replyError === "full" || replyError === "daily_limit")
+                    color: (!replyText.trim() || replyError === "full" || replyError === "daily_limit")
                       ? "#bbb"
                       : "white",
                     fontSize: 14,
                     fontWeight: 700,
                     fontFamily: "var(--font-geist-sans), sans-serif",
-                    cursor: (!replyText.trim() || sending || replyError === "full" || replyError === "daily_limit")
+                    cursor: (!replyText.trim() || replyError === "full" || replyError === "daily_limit")
                       ? "default"
                       : "pointer",
                     touchAction: "manipulation",
                   }}
                 >
-                  {sending ? "보내는 중..." : "보내기"}
+                  보내기
                 </button>
               </div>
             </div>
