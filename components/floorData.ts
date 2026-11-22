@@ -17,7 +17,7 @@ export interface FloorStrand extends FloorStrandDatum {
 }
 
 // ID에서 결정론적 위치 생성 (같은 ID → 항상 같은 위치)
-function seededFloat(seed: number, slot: number): number {
+export function seededFloat(seed: number, slot: number): number {
   const x = Math.sin(seed * 9301 + slot * 49297 + 233) * 93847;
   return x - Math.floor(x);
 }

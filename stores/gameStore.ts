@@ -45,12 +45,16 @@ interface GameState {
   wishAbusive: boolean;
   wishDailyLimit: boolean;
   noMatchAvailable: boolean;
+  noMatchReason: string | null;
 
   // 답장 결과 (서버 응답)
   brightnessIncrease: number | null;
   replyColor: string | null;
   myWishReplied: boolean;
   replyReverted: number; // 오류 시 증가 → BeardFloor가 감지해 캔디 되돌림
+
+  // 내 수염 바닥 위치 (strand_lit 카메라 연출용)
+  myWishFloorPos: [number, number, number] | null;
 
   // 재방문 흐름
   myWishes: MyWishData[];
@@ -84,7 +88,8 @@ interface GameState {
   setWishResult: (id: number, ownerToken: string, thickness: number, curl: number, thickPct: number, curlPct: number, wishType: string) => void;
   revertToWriting: () => void;
   clearApiError: () => void;
-  setNoMatch: () => void;
+  setNoMatch: (reason?: string) => void;
+  setMyWishFloorPos: (pos: [number, number, number]) => void;
   triggerCrisis: () => void;
   setWishAbusive: () => void;
   clearWishAbusive: () => void;
@@ -126,6 +131,8 @@ export const useGameStore = create<GameState>((set) => ({
   wishAbusive: false,
   wishDailyLimit: false,
   noMatchAvailable: false,
+  noMatchReason: null,
+  myWishFloorPos: null,
   brightnessIncrease: null,
   replyColor: null,
   myWishReplied: false,
@@ -144,7 +151,8 @@ export const useGameStore = create<GameState>((set) => ({
     phase: "intro", wish: "", mountKey: s.mountKey + 1, landingKey: 0,
     selectedFloorPos: null, selectedWish: null, strandDismissed: false,
     wishId: null, ownerToken: null, thickPct: null, curlPct: null, wishType: null,
-    wishApiError: false, wishAbusive: false, wishDailyLimit: false, noMatchAvailable: false,
+    wishApiError: false, wishAbusive: false, wishDailyLimit: false,
+    noMatchAvailable: false, noMatchReason: null, myWishFloorPos: null,
     brightnessIncrease: null, replyColor: null, myWishReplied: false,
     receiptThickness: 0, receiptCurl: 0, receiptReady: false,
     myWishes: [], readingMyWish: null, readReplyIds: [],
@@ -167,7 +175,8 @@ export const useGameStore = create<GameState>((set) => ({
     phase: "writing", wish: "", selectedWish: null, selectedFloorPos: null,
     strandDismissed: false, mountKey: s.mountKey + 1,
     wishId: null, ownerToken: null, thickPct: null, curlPct: null, wishType: null,
-    wishApiError: false, wishAbusive: false, wishDailyLimit: false, noMatchAvailable: false,
+    wishApiError: false, wishAbusive: false, wishDailyLimit: false,
+    noMatchAvailable: false, noMatchReason: null, myWishFloorPos: null,
     brightnessIncrease: null, replyColor: null, myWishReplied: false,
     receiptThickness: 0, receiptCurl: 0, receiptReady: false,
     myWishes: [], readingMyWish: null,
@@ -176,7 +185,8 @@ export const useGameStore = create<GameState>((set) => ({
     set({ wishId: id, ownerToken, strandThickness: thickness, strandCurl: curl, thickPct, curlPct, wishType }),
   revertToWriting:   () => set((s) => ({ phase: "writing", wishApiError: true, mountKey: s.mountKey + 1 })),
   clearApiError:     () => set({ wishApiError: false }),
-  setNoMatch:        () => set({ noMatchAvailable: true }),
+  setNoMatch:        (reason) => set({ noMatchAvailable: true, noMatchReason: reason ?? null }),
+  setMyWishFloorPos: (pos) => set({ myWishFloorPos: pos }),
   triggerCrisis:     () => set({ phase: "crisis" }),
   setWishAbusive:    () => set((s) => ({ phase: "writing", wishAbusive: true, mountKey: s.mountKey + 1 })),
   clearWishAbusive:  () => set({ wishAbusive: false }),

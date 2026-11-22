@@ -24,7 +24,25 @@ export async function POST(req: NextRequest) {
   }
 
   if (!data || (data as unknown[]).length === 0) {
-    return NextResponse.json({ match: null });
+    // 이유 판별: 다른 소원이 없음 / 답장 다 참 / 이미 다 봄
+    const [{ count: othersCount }, { count: availableCount }] = await Promise.all([
+      supabase
+        .from('wishes')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'active')
+        .neq('device_id', device_id),
+      supabase
+        .from('wishes')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'active')
+        .neq('device_id', device_id)
+        .lt('reply_count', 3),
+    ]);
+    const reason =
+      (othersCount ?? 0) === 0  ? 'no_wishes' :
+      (availableCount ?? 0) === 0 ? 'all_full'  :
+      'all_seen';
+    return NextResponse.json({ match: null, reason });
   }
 
   const row = (data as Array<{ wish_id: unknown; wish_text: unknown }>)[0];

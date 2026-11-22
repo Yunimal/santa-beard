@@ -5,7 +5,7 @@ import { OrbitControls, Environment } from "@react-three/drei";
 import { useControls, button, Leva } from "leva";
 import * as THREE from "three";
 import { Santa, Expression } from "@/components/Santa";
-import { BeardFloor } from "@/components/BeardFloor";
+import { BeardFloor, FLOOR_WORLD_Y } from "@/components/BeardFloor";
 import { DevPanel } from "@/components/DevPanel";
 import { GrabDebugOverlay } from "@/components/GrabDebugOverlay";
 import { FloorMurmurOverlay } from "@/components/FloorMurmurOverlay";
@@ -164,58 +164,91 @@ function FloorTapDebugDisplay() {
 }
 
 // ── 답장 완료 밝기 토스트 ─────────────────────────────────────────────────────
-function ReplyBrightnessToast() {
-  const phase             = useGameStore((s) => s.phase);
+const TEXT_SHADOW_CREAM = [
+  "1px  1px 0 rgba(255,248,232,0.95)",
+  "-1px -1px 0 rgba(255,248,232,0.95)",
+  "1px -1px 0 rgba(255,248,232,0.95)",
+  "-1px  1px 0 rgba(255,248,232,0.95)",
+  "0 0 12px rgba(255,248,232,0.85)",
+].join(", ");
+
+function ReplyBrightnessToast({ textDurationMs }: { textDurationMs: number }) {
+  const phase              = useGameStore((s) => s.phase);
   const brightnessIncrease = useGameStore((s) => s.brightnessIncrease);
-  const [visible, setVisible] = useState(false);
+  const [vis, setVis]     = useState(false);
+  const [opacity, setOpacity] = useState(0);
 
   useEffect(() => {
-    if (phase !== "replied") {
-      setVisible(false);
-      return;
+    if (phase !== "strand_lit") {
+      setOpacity(0);
+      const t = setTimeout(() => setVis(false), 600);
+      return () => clearTimeout(t);
     }
-    const t1 = setTimeout(() => setVisible(true),  300);
-    const t2 = setTimeout(() => setVisible(false), 2200);
+    setVis(true);
+    setOpacity(0);
+    const t1 = setTimeout(() => setOpacity(1), 500);
+    const t2 = setTimeout(() => setOpacity(0), 500 + textDurationMs);
     return () => { clearTimeout(t1); clearTimeout(t2); };
-  }, [phase]);
+  }, [phase, textDurationMs]);
 
-  if (!visible) return null;
+  if (!vis) return null;
 
-  const message = brightnessIncrease === 0
+  const mainMsg = brightnessIncrease === 0
     ? "당신의 수염은 이미 가장 밝게 빛나고 있어요"
     : `내 수염이 ${brightnessIncrease ?? 30}% 더 밝아졌어요`;
+  const showSub = brightnessIncrease !== 0;
 
   return (
     <div
       style={{
         position: "fixed",
-        bottom: "14%",
+        top: "12%",
         left: "50%",
         transform: "translateX(-50%)",
-        background: "rgba(255,255,255,0.92)",
-        padding: "10px 24px",
-        borderRadius: 20,
-        fontSize: 14,
-        color: "#5a3e2b",
-        boxShadow: "0 2px 14px rgba(0,0,0,0.1)",
+        fontSize: 17,
+        fontWeight: 400,
+        color: "#4a2f1e",
+        textShadow: TEXT_SHADOW_CREAM,
         whiteSpace: "nowrap",
         zIndex: 500,
         pointerEvents: "none",
         fontFamily: "var(--font-letter), 'Gaegu', cursive",
+        textAlign: "center",
+        opacity,
+        transition: "opacity 0.5s ease",
       }}
     >
-      {message}
+      {mainMsg}
+      {showSub && (
+        <div style={{
+          fontSize: 12,
+          marginTop: 8,
+          opacity: 0.8,
+          textShadow: TEXT_SHADOW_CREAM,
+        }}>
+          다른 산타들이 내 소원을 더 쉽게 찾을 수 있어요
+        </div>
+      )}
     </div>
   );
 }
 
 // ── 매칭 없을 때 오버레이 ─────────────────────────────────────────────────────
+const NO_MATCH_MESSAGES: Record<string, { main: string; sub: string }> = {
+  no_wishes: { main: "아직 바닥에 다른 소원이 없어요.",       sub: "당신이 첫 번째 산타예요!" },
+  all_full:  { main: "지금은 모든 소원에 산타가 다녀갔어요.", sub: "새 소원이 도착하면 당신을 기다릴게요" },
+  all_seen:  { main: "당신은 이미 모든 소원을 만나봤어요.",   sub: "새 소원이 도착하면 다시 와주세요" },
+};
+
 function NoMatchOverlay() {
   const phase            = useGameStore((s) => s.phase);
   const noMatchAvailable = useGameStore((s) => s.noMatchAvailable);
+  const noMatchReason    = useGameStore((s) => s.noMatchReason);
   const advanceToFinish  = useGameStore((s) => s.advanceToFinish);
 
   if (!noMatchAvailable || phase !== "floor") return null;
+
+  const msg = NO_MATCH_MESSAGES[noMatchReason ?? "no_wishes"] ?? NO_MATCH_MESSAGES.no_wishes;
 
   return (
     <div
@@ -244,8 +277,7 @@ function NoMatchOverlay() {
           maxWidth: "80vw",
         }}
       >
-        아직 바닥에 다른 소원이 없어요.<br />
-        당신이 첫 번째 산타예요!
+        {msg.main}<br />{msg.sub}
       </div>
     </div>
   );
@@ -325,6 +357,10 @@ function CameraController({
   beardZoomZ,
   beardZoomCamY,
   beardZoomTargetY,
+  myWishCamY,
+  myWishCamZOffset,
+  myWishTargetY,
+  myWishZoomDuration,
   cameraCmd,
 }: {
   santaY: number;
@@ -340,6 +376,10 @@ function CameraController({
   beardZoomZ: number;
   beardZoomCamY: number;
   beardZoomTargetY: number;
+  myWishCamY: number;
+  myWishCamZOffset: number;
+  myWishTargetY: number;
+  myWishZoomDuration: number;
   cameraCmd: React.MutableRefObject<"floor" | "santa" | null>;
 }) {
   const { camera, controls, size } = useThree();
@@ -353,7 +393,7 @@ function CameraController({
     fromTarget:  new THREE.Vector3(),
     toPos:       new THREE.Vector3(),
     toTarget:    new THREE.Vector3(),
-    dest:        "floor" as "floor" | "santa" | "beard",
+    dest:        "floor" as "floor" | "santa" | "beard" | "myWish",
     duration:    1.5,
   });
 
@@ -445,9 +485,29 @@ function CameraController({
       goToSanta(1.0);
     } else if (phase === "replied") {
       goToSanta();
-    } else if (phase === "sending_reply" || phase === "strand_lit") {
+    } else if (phase === "sending_reply") {
       nudgeRef.current.active = false;
       orb.enabled = false;
+    } else if (phase === "strand_lit") {
+      // 내 수염 쪽으로 카메라 이동 (transRef, position + target 모두 움직임)
+      nudgeRef.current.active = false;
+      orb.enabled = false;
+      const myPos = useGameStore.getState().myWishFloorPos;
+      if (myPos) {
+        devLog(`줌인 시작: 내 수염 (${myPos[0].toFixed(2)}, ${myPos[1].toFixed(2)}, ${myPos[2].toFixed(2)})`);
+        const tr = transRef.current;
+        tr.fromPos.copy(camera.position);
+        tr.fromTarget.copy(orb.target);
+        tr.toPos.set(myPos[0], FLOOR_WORLD_Y + myWishCamY, myPos[2] + myWishCamZOffset);
+        tr.toTarget.set(myPos[0], FLOOR_WORLD_Y + myWishTargetY, myPos[2]);
+        tr.t = 0;
+        tr.duration = myWishZoomDuration;
+        tr.dest = "myWish";
+        tr.active = true;
+      } else {
+        devLog("줌인 실패: myWishFloorPos가 아직 없음");
+        nudgeRef.current.active = false;
+      }
     } else if (phase === "finish" && useGameStore.getState().strandDismissed) {
       goToSanta();
     } else if (
@@ -503,20 +563,25 @@ function CameraController({
       orb.update();
       if (tr.t >= 1) {
         tr.active = false;
-        orb.enabled = true;
-        if (tr.dest === "floor") {
-          applyFloorLimits(orb);
-          // 선택된 수염 쪽으로 카메라 살짝 당기기
-          const selPos = useGameStore.getState().selectedFloorPos;
-          if (selPos) {
-            const nr = nudgeRef.current;
-            nr.fromTarget.copy(orb.target);
-            nr.toTarget.set(selPos[0] * 0.4, floorTargetY, selPos[2] * 0.4);
-            nr.t = 0;
-            nr.active = true;
+        if (tr.dest === "myWish") {
+          // 연출 중 orb 재활성화 금지 — replied 전환 시 goToSanta()가 처리
+          devLog("줌인 완료");
+        } else {
+          orb.enabled = true;
+          if (tr.dest === "floor") {
+            applyFloorLimits(orb);
+            // 선택된 수염 쪽으로 카메라 살짝 당기기
+            const selPos = useGameStore.getState().selectedFloorPos;
+            if (selPos) {
+              const nr = nudgeRef.current;
+              nr.fromTarget.copy(orb.target);
+              nr.toTarget.set(selPos[0] * 0.4, floorTargetY, selPos[2] * 0.4);
+              nr.t = 0;
+              nr.active = true;
+            }
           }
+          // "santa" / "beard" dest: floor limits 없음, orbit 자유롭게
         }
-        // "santa" / "beard" dest: floor limits 없음, orbit 자유롭게
       }
       return;
     }
@@ -682,6 +747,18 @@ function RevisitNoReplyCard() {
   );
 }
 
+// ── strand_lit 중 탭 → 바로 다음으로 넘기기 ──────────────────────────────────
+function StrandLitSkipArea() {
+  const phase = useGameStore((s) => s.phase);
+  if (phase !== "strand_lit") return null;
+  return (
+    <div
+      onClick={() => useGameStore.getState().sendReply()}
+      style={{ position: "fixed", inset: 0, zIndex: 495, cursor: "pointer" }}
+    />
+  );
+}
+
 // ── 메인 페이지 ──────────────────────────────────────────────────────────────
 export function HomeClient({ shareFrom }: HomeClientProps) {
   const [expression, setExpression] = useState<Expression>("idle");
@@ -792,10 +869,17 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     return () => clearTimeout(t);
   }, [phase]);
 
-  // strand_lit → 1.5초 뒤 replied (캔디케인 충분히 보여준 뒤 산타로 복귀)
+  // strand_lit → replied: 500ms(시작 대기) + 문구 지속 + 400ms(여유)
+  const { strandLitTextMs } = useControls("답장 연출", {
+    strandLitTextMs: { value: 3000, min: 500, max: 8000, step: 500, label: "문구 지속 (ms)" },
+  });
+  const strandLitTextMsRef = useRef(strandLitTextMs);
+  useEffect(() => { strandLitTextMsRef.current = strandLitTextMs; }, [strandLitTextMs]);
+
   useEffect(() => {
     if (phase !== "strand_lit") return;
-    const t = setTimeout(() => useGameStore.getState().sendReply(), 1500);
+    const delay = 500 + strandLitTextMsRef.current + 400;
+    const t = setTimeout(() => useGameStore.getState().sendReply(), delay);
     return () => clearTimeout(t);
   }, [phase]);
 
@@ -855,6 +939,13 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     beardZoomTargetY: { value: 3.1, min: 0,   max: 8, step: 0.1, label: "목표 높이 (Y)" },
   });
 
+  const { myWishCamY, myWishCamZOffset, myWishTargetY, myWishZoomDuration } = useControls("내 수염 줌인", {
+    myWishCamY:         { value: 0.9,  min: 0.3,  max: 3.0, step: 0.1,  label: "카메라 높이 (바닥 위)" },
+    myWishCamZOffset:   { value: 1.6,  min: 0.5,  max: 6.0, step: 0.1,  label: "앞 거리 (Z)" },
+    myWishTargetY:      { value: 0.3,  min: -0.5, max: 1.5, step: 0.05, label: "바라보는 높이" },
+    myWishZoomDuration: { value: 1.0,  min: 0.3,  max: 2.0, step: 0.1,  label: "줌인 시간 (s)" },
+  });
+
   return (
     <div style={{ width: "100vw", height: "100vh", background: "#fffbea", touchAction: "none", overflow: "hidden" }}>
       <Leva hidden={!devMode} />
@@ -885,7 +976,8 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
       <WishCrisisOverlay />
       <PullHint />
       <StrandInfoCard />
-      <ReplyBrightnessToast />
+      <StrandLitSkipArea />
+      <ReplyBrightnessToast textDurationMs={strandLitTextMs} />
       <Canvas camera={{ position: [0, 0.5, 5] }}>
         <Environment preset="studio" />
         <Suspense fallback={null}>
@@ -914,6 +1006,10 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
           beardZoomZ={beardZoomZ}
           beardZoomCamY={beardZoomCamY}
           beardZoomTargetY={beardZoomTargetY}
+          myWishCamY={myWishCamY}
+          myWishCamZOffset={myWishCamZOffset}
+          myWishTargetY={myWishTargetY}
+          myWishZoomDuration={myWishZoomDuration}
           cameraCmd={cameraCmd}
         />
         <HudStrand />
