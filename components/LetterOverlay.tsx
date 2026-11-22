@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useGameStore } from "@/stores/gameStore";
-import { getDeviceId, saveMyWish } from "@/lib/deviceId";
+import { getDeviceId, saveMyWish, saveMyWishMapping } from "@/lib/deviceId";
 
 type AnimState = "entering" | "floating" | "shaking" | "sending" | "gone";
 
@@ -62,7 +62,7 @@ function IntroContent() {
       <img
         src="/images/intro-doodle.png"
         alt=""
-        style={{ width: "72%", maxWidth: 180, height: "auto", opacity: 0.82 }}
+        style={{ width: "100%", height: "auto", display: "block", opacity: 0.82, marginTop: 8 }}
         onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
       />
       <p style={{ fontSize: 11, color: "#b09070", marginTop: 18, fontFamily: "inherit" }}>
@@ -90,7 +90,7 @@ function WritingContent({
   const clearApiError   = useGameStore((s) => s.clearApiError);
   const clearWishAbusive = useGameStore((s) => s.clearWishAbusive);
 
-  const MAX = 60;
+  const MAX = 100;
   const remaining = MAX - text.length;
   const empty = !text.trim();
   const disabled = empty || apiPending;
@@ -241,12 +241,6 @@ export function LetterOverlay() {
     return () => clearTimeout(t);
   }, []);
 
-  // intro: 2.5초 후 자동 전진
-  useEffect(() => {
-    if (phase !== "intro") return;
-    const t = setTimeout(() => advanceToWriting(), 2500);
-    return () => clearTimeout(t);
-  }, [phase, advanceToWriting]);
 
   // intro → writing: 편지 내용 크로스페이드
   useEffect(() => {
@@ -332,6 +326,7 @@ export function LetterOverlay() {
         data.thickPct!, data.curlPct!, data.wish_type ?? "평범하지만 소중한 수염"
       );
       saveMyWish(data.owner_token!);
+      saveMyWishMapping(data.id!, data.owner_token!);
     } catch {
       useGameStore.getState().revertToWriting();
     } finally {
@@ -354,12 +349,14 @@ export function LetterOverlay() {
         position: "fixed",
         top: 0, left: 0, right: 0,
         height: "100dvh",
+        overflowY: "auto",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
+        paddingTop: 16,
         // 키보드 올라올 때 편지가 화면 위쪽으로 자연스럽게 이동
-        paddingBottom: phase === "writing" ? "40dvh" : 0,
+        paddingBottom: phase === "writing" ? "40dvh" : 16,
         transition: "padding-bottom 0.3s ease",
         zIndex: 400,
         pointerEvents: phase === "intro" ? "auto" : "none",
@@ -383,7 +380,7 @@ export function LetterOverlay() {
           transition: animState === "entering" ? "opacity 0.5s" : undefined,
           fontFamily: "var(--font-letter), 'Gaegu', cursive",
         }}
-        onClick={(e) => e.stopPropagation()}
+        onClick={phase === "intro" ? () => advanceToWriting() : (e) => e.stopPropagation()}
       >
         <PaperLines lineHeight={32} />
 

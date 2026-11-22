@@ -15,6 +15,7 @@ type OverlayState = {
   showStats: boolean;
   lastPointerEvent: string;
   floorTapInfo: string;
+  beardStateInfo: string;
 };
 
 let _state: OverlayState = {
@@ -32,6 +33,7 @@ let _state: OverlayState = {
   showStats: true,
   lastPointerEvent: "",
   floorTapInfo: "",
+  beardStateInfo: "",
 };
 
 const _subs = new Set<() => void>();

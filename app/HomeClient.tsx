@@ -118,9 +118,9 @@ function PerfHUDDisplay() {
     const el = ref.current;
     if (!el) return;
     const update = () => {
-      const { fps, strandCount, showStats } = overlayStore.get();
+      const { fps, strandCount, showStats, beardStateInfo } = overlayStore.get();
       el.style.display = showStats ? "block" : "none";
-      el.textContent = `${fps} FPS | ${strandCount} strands`;
+      el.textContent = `${fps} FPS | ${strandCount} strands${beardStateInfo ? `\n${beardStateInfo}` : ""}`;
     };
     update();
     return overlayStore.subscribe(update);
@@ -131,6 +131,7 @@ function PerfHUDDisplay() {
       background: "rgba(0,0,0,0.5)", color: "white",
       padding: "4px 8px", borderRadius: 4, fontSize: 12,
       fontFamily: "monospace", zIndex: 1000, pointerEvents: "none",
+      whiteSpace: "pre",
     }} />
   );
 }

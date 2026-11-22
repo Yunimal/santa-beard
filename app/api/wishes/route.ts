@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
   if (typeof text !== 'string' || !text.trim()) {
     return NextResponse.json({ error: 'empty' }, { status: 400 });
   }
-  if (text.trim().length > 60) {
+  if (text.trim().length > 100) {
     return NextResponse.json({ error: 'too_long' }, { status: 400 });
   }
   if (typeof device_id !== 'string' || !device_id) {

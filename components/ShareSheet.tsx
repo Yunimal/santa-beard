@@ -1,17 +1,6 @@
 "use client";
 import { useState, useEffect, useCallback } from "react";
-
-declare global {
-  interface Window {
-    Kakao?: {
-      init: (key: string) => void;
-      isInitialized: () => boolean;
-      Share: {
-        sendDefault: (params: Record<string, unknown>) => void;
-      };
-    };
-  }
-}
+import { useKakaoSdk } from "@/lib/useKakaoSdk";
 
 interface ShareSheetProps {
   wishId: number | null;
@@ -64,7 +53,7 @@ function ShareButton({
 
 export function ShareSheet({ wishId, onClose }: ShareSheetProps) {
   const [slideIn, setSlideIn] = useState(false);
-  const [kakaoReady, setKakaoReady] = useState(false);
+  const kakaoReady = useKakaoSdk();
   const [hasNativeShare, setHasNativeShare] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -82,32 +71,6 @@ export function ShareSheet({ wishId, onClose }: ShareSheetProps) {
     setHasNativeShare(typeof navigator !== "undefined" && "share" in navigator);
   }, []);
 
-  // Kakao SDK 로드
-  useEffect(() => {
-    const key = process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
-    if (!key) return;
-
-    const load = () => {
-      if (window.Kakao) {
-        if (!window.Kakao.isInitialized()) window.Kakao.init(key);
-        setKakaoReady(true);
-        return;
-      }
-      const script = document.createElement("script");
-      script.src = "https://t1.kakaocdn.net/kakao_js_sdk/2.7.5/kakao.min.js";
-      script.crossOrigin = "anonymous";
-      script.onload = () => {
-        try {
-          if (window.Kakao && !window.Kakao.isInitialized()) window.Kakao.init(key);
-          setKakaoReady(true);
-        } catch {}
-      };
-      script.onerror = () => {};
-      document.head.appendChild(script);
-    };
-
-    load();
-  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);

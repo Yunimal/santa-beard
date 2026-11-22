@@ -61,7 +61,29 @@ export function clearMyWishes(): void {
   try {
     localStorage.removeItem("santa_my_wishes");
     localStorage.removeItem("santa_read_replies");
+    localStorage.removeItem("santa_wish_tokens");
   } catch {}
+}
+
+// wishId → ownerToken 매핑 (카카오 내 수염 저장용)
+export function saveMyWishMapping(wishId: number, ownerToken: string): void {
+  try {
+    const raw = localStorage.getItem("santa_wish_tokens");
+    const map: Record<string, string> = raw ? JSON.parse(raw) : {};
+    map[String(wishId)] = ownerToken;
+    localStorage.setItem("santa_wish_tokens", JSON.stringify(map));
+  } catch {}
+}
+
+export function getOwnerTokenForWish(wishId: number): string | null {
+  try {
+    const raw = localStorage.getItem("santa_wish_tokens");
+    if (!raw) return null;
+    const map: Record<string, string> = JSON.parse(raw);
+    return map[String(wishId)] ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export function getReadReplyIds(): Set<number> {

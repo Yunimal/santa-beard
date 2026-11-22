@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { PaperLines } from "./LetterOverlay";
 import { ShareSheet } from "./ShareSheet";
+import { SaveWishButton } from "./SaveWishButton";
 
 // 미니 수염 SVG: curl(0=직모, 1=곱슬), thickness(0=가는, 1=굵은)
 function MiniStrand({ thickness, curl }: { thickness: number; curl: number }) {
@@ -148,9 +149,7 @@ export function FinishOverlay() {
   if (phase !== "finish") return null;
 
 
-  const speechText = strandDismissed
-    ? "...내 수염만 가져가고?"
-    : "아팠지만 용서해줄게.\n누군가의 산타가 되어줬으니까.";
+  const speechText = strandDismissed ? "...내 수염만 가져가고?" : null;
 
   return (
     <div
@@ -169,8 +168,8 @@ export function FinishOverlay() {
         pointerEvents: visible ? "auto" : "none",
       }}
     >
-      {/* 말풍선 */}
-      <SpeechBubble text={speechText} />
+      {/* 말풍선: 내려놓기 선택 시에만 표시 */}
+      {speechText && <SpeechBubble text={speechText} />}
 
       {/* 영수증 */}
       <div
@@ -212,16 +211,27 @@ export function FinishOverlay() {
               color: "#7a5c3f",
               textAlign: "center",
               lineHeight: 1.75,
-              margin: 0,
+              margin: "0 0 10px",
             }}
           >
             당신의 소원은 지금 바닥 어딘가에서
             <br />누군가를 기다리고 있어요.
           </p>
+          <p
+            style={{
+              fontSize: 11,
+              color: "#b09070",
+              textAlign: "center",
+              margin: 0,
+              fontFamily: "var(--font-geist-sans), sans-serif",
+            }}
+          >
+            같은 브라우저로 다시 오면 내 수염을 바로 찾을 수 있어요
+          </p>
         </div>
       </div>
 
-      {/* 버튼 세 개 */}
+      {/* 버튼들 */}
       <div
         style={{
           width: "min(88vw, 360px)",
@@ -231,18 +241,9 @@ export function FinishOverlay() {
           gap: 8,
         }}
       >
-        {/* 메인 버튼: 링크 복사 */}
+        {/* 1. 수염 공범 만들기 */}
         <button
-          onClick={async () => {
-            if (!ownerToken) { setToast("소원 정보를 불러오는 중이에요"); return; }
-            const link = `${window.location.origin}/?w=${ownerToken}`;
-            try {
-              await navigator.clipboard.writeText(link);
-              setToast("링크가 복사됐어요");
-            } catch {
-              setToast("링크 복사에 실패했어요");
-            }
-          }}
+          onClick={() => setShareOpen(true)}
           style={{
             width: "100%",
             padding: "14px 0",
@@ -256,70 +257,64 @@ export function FinishOverlay() {
             cursor: "pointer",
             touchAction: "manipulation",
             boxShadow: "0 4px 14px rgba(192,57,43,0.28)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 6,
+          }}
+        >
+          <span>↗</span> 수염 공범 만들기
+        </button>
+
+        {/* 2. 내 수염 카톡에 저장 (카카오 없으면 숨김) */}
+        <SaveWishButton wishId={wishId} ownerToken={ownerToken} />
+
+        {/* 3. 링크 복사 */}
+        <button
+          onClick={async () => {
+            if (!ownerToken) { setToast("소원 정보를 불러오는 중이에요"); return; }
+            const origin = process.env.NEXT_PUBLIC_SITE_URL ?? window.location.origin;
+            const link = `${origin}/?w=${ownerToken}`;
+            try {
+              await navigator.clipboard.writeText(link);
+              setToast("링크가 복사됐어요");
+            } catch {
+              setToast("링크 복사에 실패했어요");
+            }
+          }}
+          style={{
+            width: "100%",
+            padding: "12px 0",
+            borderRadius: 20,
+            border: "1.5px solid rgba(165,140,100,0.4)",
+            background: "transparent",
+            color: "#7a5c3f",
+            fontSize: 14,
+            fontFamily: "var(--font-geist-sans), sans-serif",
+            cursor: "pointer",
+            touchAction: "manipulation",
           }}
         >
           링크 복사
         </button>
         <p
           style={{
-            margin: "4px 0 0",
+            margin: "-2px 0 0",
             textAlign: "center",
-            fontSize: 12,
+            fontSize: 11,
             color: "#b09070",
             fontFamily: "var(--font-geist-sans), sans-serif",
           }}
         >
           다른 브라우저에서도 내 수염을 찾을 수 있어요
         </p>
-
-        {/* 보조 버튼 두 개 */}
-        <div style={{ display: "flex", gap: 8 }}>
-          <button
-            onClick={() => setToast("준비 중이에요")}
-            style={{
-              flex: 1,
-              padding: "12px 0",
-              borderRadius: 20,
-              border: "1.5px solid rgba(165,140,100,0.4)",
-              background: "transparent",
-              color: "#7a5c3f",
-              fontSize: 14,
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              cursor: "pointer",
-              touchAction: "manipulation",
-            }}
-          >
-            답장 알림 받기
-          </button>
-          <button
-            onClick={() => setShareOpen(true)}
-            style={{
-              flex: 1,
-              padding: "12px 0",
-              borderRadius: 20,
-              border: "1.5px solid rgba(165,140,100,0.4)",
-              background: "transparent",
-              color: "#7a5c3f",
-              fontSize: 13,
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              cursor: "pointer",
-              touchAction: "manipulation",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 4,
-            }}
-          >
-            <span style={{ fontSize: 14 }}>↗</span> 수염 공범 만들기
-          </button>
-        </div>
       </div>
 
-      {/* 소원을 또 빌기 */}
+      {/* 4. 소원을 또 빌기 */}
       <button
         onClick={restartFromWriting}
         style={{
-          marginTop: 14,
+          marginTop: 10,
           padding: "13px 44px",
           borderRadius: 24,
           border: "none",

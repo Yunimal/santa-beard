@@ -4,6 +4,8 @@ import { useGameStore } from "@/stores/gameStore";
 import { getDeviceId, markReplyRead } from "@/lib/deviceId";
 import { PaperLines } from "./LetterOverlay";
 import { ShareSheet } from "./ShareSheet";
+import { SaveWishButton } from "./SaveWishButton";
+import { getOwnerTokenForWish } from "@/lib/deviceId";
 
 type ReplyReportFlow = null | "selecting" | "submitting";
 
@@ -395,6 +397,11 @@ export function ReplyLetterOverlay() {
                 아직 당신의 산타가 오는 중이에요
               </p>
 
+              <SaveWishButton
+                wishId={readingMyWish.id}
+                ownerToken={getOwnerTokenForWish(readingMyWish.id)}
+                style={{ marginBottom: 0 }}
+              />
               <button
                 onClick={handleClose}
                 style={{
@@ -467,6 +474,10 @@ export function ReplyLetterOverlay() {
                 </button>
               </div>
 
+              <SaveWishButton
+                wishId={readingMyWish.id}
+                ownerToken={getOwnerTokenForWish(readingMyWish.id)}
+              />
               <button
                 onClick={() => setShareOpen(true)}
                 style={{
