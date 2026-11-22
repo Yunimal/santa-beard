@@ -567,10 +567,22 @@ export function BeardFloor() {
   useEffect(() => {
     normalMeshRefs.current.forEach((mesh, i) => { if (mesh) mesh.geometry = geos[i]; });
     dimMeshRefs.current.forEach(   (mesh, i) => { if (mesh) mesh.geometry = geos[i]; });
-    redMeshRefs.current.forEach(   (mesh, i) => { if (mesh) mesh.geometry = geos[i]; });
-    greenMeshRefs.current.forEach( (mesh, i) => { if (mesh) mesh.geometry = geos[i]; });
+    // selectedGeoIdx가 바뀌면(=selectedWish 세팅) selected mesh가 재생성되면서
+    // R3F reconciler가 red/green 재질을 초기화할 수 있음 → 명시적으로 재적용
+    redMeshRefs.current.forEach((mesh, i) => {
+      if (!mesh) return;
+      mesh.geometry = geos[i];
+      (mesh as THREE.InstancedMesh).material = redMat;
+      redMat.color.set("#D40004");
+    });
+    greenMeshRefs.current.forEach((mesh, i) => {
+      if (!mesh) return;
+      mesh.geometry = geos[i];
+      (mesh as THREE.InstancedMesh).material = greenMat;
+      greenMat.color.set("#1D9641");
+    });
     if (selectedMeshRef.current) selectedMeshRef.current.geometry = geos[selectedGeoIdx];
-  }, [geos, selectedGeoIdx]);
+  }, [geos, selectedGeoIdx, redMat, greenMat]);
 
   useEffect(() => {
     normalBuckets.forEach((bucket, bi) => {
@@ -587,18 +599,28 @@ export function BeardFloor() {
   }, [dimBuckets]);
 
   useEffect(() => {
+    const count = redBuckets.reduce((sum, b) => sum + b.length, 0);
     redBuckets.forEach((bucket, bi) => {
       const mesh = redMeshRefs.current[bi];
-      if (mesh) fillInstancedMesh(mesh, bucket, MAX_DIM_BUCKET);
+      if (!mesh) return;
+      (mesh as THREE.InstancedMesh).material = redMat;
+      redMat.color.set("#D40004");
+      fillInstancedMesh(mesh, bucket, MAX_DIM_BUCKET);
     });
-  }, [redBuckets]);
+    if (count > 0) console.log(`답장받은 수염 ${count}개 색칠됨 (빨강)`);
+  }, [redBuckets, redMat]);
 
   useEffect(() => {
+    const count = greenBuckets.reduce((sum, b) => sum + b.length, 0);
     greenBuckets.forEach((bucket, bi) => {
       const mesh = greenMeshRefs.current[bi];
-      if (mesh) fillInstancedMesh(mesh, bucket, MAX_DIM_BUCKET);
+      if (!mesh) return;
+      (mesh as THREE.InstancedMesh).material = greenMat;
+      greenMat.color.set("#1D9641");
+      fillInstancedMesh(mesh, bucket, MAX_DIM_BUCKET);
     });
-  }, [greenBuckets]);
+    if (count > 0) console.log(`답장받은 수염 ${count}개 색칠됨 (초록)`);
+  }, [greenBuckets, greenMat]);
 
   // ── 선택 수염 애니메이션용 캐시 ───────────────────────────────────────────
   const selAnimRef = useRef({ s: 1, quat: new THREE.Quaternion(), baseY: FLOOR_WORLD_Y, x: 0, z: 0 });

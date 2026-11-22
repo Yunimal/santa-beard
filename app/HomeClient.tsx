@@ -767,8 +767,8 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
   });
 
   const { beardZoomZ, beardZoomCamY, beardZoomTargetY } = useControls("수염 줌인", {
-    beardZoomZ:       { value: 2.2, min: 0.5, max: 6, step: 0.1, label: "거리 (Z)" },
-    beardZoomCamY:    { value: 3.6, min: 0,   max: 8, step: 0.1, label: "카메라 높이 (Y)" },
+    beardZoomZ:       { value: 2.7, min: 0.5, max: 6, step: 0.1, label: "거리 (Z)" },
+    beardZoomCamY:    { value: 3.4, min: 0,   max: 8, step: 0.1, label: "카메라 높이 (Y)" },
     beardZoomTargetY: { value: 3.1, min: 0,   max: 8, step: 0.1, label: "목표 높이 (Y)" },
   });
 
