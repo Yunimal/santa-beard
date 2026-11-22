@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { grabDebugStore } from "@/stores/grabDebugStore";
+import { devLog } from "@/lib/devMode";
 
 export function GrabDebugOverlay() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -8,7 +9,7 @@ export function GrabDebugOverlay() {
   const mouseRef  = useRef({ x: -9999, y: -9999 });
 
   useEffect(() => {
-    console.log("잡기 오버레이 마운트됨");
+    devLog("잡기 오버레이 마운트됨");
 
     const onMove = (e: PointerEvent) => {
       mouseRef.current = { x: e.clientX, y: e.clientY };

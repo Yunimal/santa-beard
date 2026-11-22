@@ -12,6 +12,7 @@ import {
 import { useGameStore, type GamePhase } from "@/stores/gameStore";
 import { overlayStore } from "@/stores/overlayStore";
 import { getDeviceId } from "@/lib/deviceId";
+import { devLog } from "@/lib/devMode";
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 
@@ -607,7 +608,7 @@ export function BeardFloor() {
       redMat.color.set("#D40004");
       fillInstancedMesh(mesh, bucket, MAX_DIM_BUCKET);
     });
-    if (count > 0) console.log(`답장받은 수염 ${count}개 색칠됨 (빨강)`);
+    if (count > 0) devLog(`답장받은 수염 ${count}개 색칠됨 (빨강)`);
   }, [redBuckets, redMat]);
 
   useEffect(() => {
@@ -619,7 +620,7 @@ export function BeardFloor() {
       greenMat.color.set("#1D9641");
       fillInstancedMesh(mesh, bucket, MAX_DIM_BUCKET);
     });
-    if (count > 0) console.log(`답장받은 수염 ${count}개 색칠됨 (초록)`);
+    if (count > 0) devLog(`답장받은 수염 ${count}개 색칠됨 (초록)`);
   }, [greenBuckets, greenMat]);
 
   // ── 선택 수염 애니메이션용 캐시 ───────────────────────────────────────────

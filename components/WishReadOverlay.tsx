@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { getDeviceId } from "@/lib/deviceId";
+import { devHeaders } from "@/lib/devMode";
 import { PaperLines } from "./LetterOverlay";
 import { CrisisOverlay } from "./CrisisOverlay";
 
@@ -81,7 +82,7 @@ export function WishReadOverlay() {
     if (targetWishId) {
       fetch("/api/release", {
         method:  "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...devHeaders() },
         body:    JSON.stringify({ device_id: getDeviceId(), target_wish_id: targetWishId }),
       }).catch(() => {});
     }
@@ -103,7 +104,7 @@ export function WishReadOverlay() {
     try {
       await fetch("/api/reports", {
         method:  "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...devHeaders() },
         body:    JSON.stringify({
           device_id:   getDeviceId(),
           target_type: "wish",
@@ -150,7 +151,7 @@ export function WishReadOverlay() {
     try {
       const res = await fetch("/api/replies", {
         method:  "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...devHeaders() },
         body:    JSON.stringify({
           device_id:       deviceId,
           my_wish_id:      myWishId,

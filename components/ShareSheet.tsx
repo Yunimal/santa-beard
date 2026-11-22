@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback } from "react";
 import { useKakaoSdk } from "@/lib/useKakaoSdk";
+import { devLog } from "@/lib/devMode";
 
 interface ShareSheetProps {
   wishId: number | null;
@@ -84,7 +85,7 @@ export function ShareSheet({ wishId, onClose }: ShareSheetProps) {
 
   const handleKakao = useCallback(() => {
     if (!window.Kakao?.Share || !wishId) return;
-    console.log("[ShareSheet] 카카오 공유", { shareUrl, cardImageUrl });
+    devLog("[ShareSheet] 카카오 공유", { shareUrl, cardImageUrl });
     window.Kakao.Share.sendDefault({
       objectType: "feed",
       content: {

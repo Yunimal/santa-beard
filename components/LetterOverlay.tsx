@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { getDeviceId, saveMyWish, saveMyWishMapping } from "@/lib/deviceId";
+import { devHeaders } from "@/lib/devMode";
 
 type AnimState = "entering" | "floating" | "shaking" | "sending" | "gone";
 
@@ -293,7 +294,7 @@ export function LetterOverlay() {
     try {
       const res = await fetch("/api/wishes", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...devHeaders() },
         body: JSON.stringify({ text: wishText, device_id: deviceId }),
       });
 

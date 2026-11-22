@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useGameStore } from "@/stores/gameStore";
+import { devLog } from "@/lib/devMode";
 
 function CardContent() {
   const pullNumber      = useGameStore((s) => s.pullNumber);
@@ -16,7 +17,7 @@ function CardContent() {
   const firedRef = useRef(false);
 
   useEffect(() => {
-    console.log("상태: pulled → receipt");
+    devLog("상태: pulled → receipt");
     const t = setTimeout(() => setOpacity(1), 20);
     return () => clearTimeout(t);
   }, []);
@@ -27,7 +28,7 @@ function CardContent() {
     firedRef.current = true;
     setOpacity(0);
     setTimeout(() => {
-      console.log("상태: receipt → floor");
+      devLog("상태: receipt → floor");
       advanceToFloor();
     }, 350);
   }, [advanceToFloor]);

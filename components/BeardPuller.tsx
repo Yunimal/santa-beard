@@ -6,6 +6,7 @@ import * as THREE from "three";
 import type { StrandData } from "./beardSampling";
 import { overlayStore } from "@/stores/overlayStore";
 import { grabDebugStore } from "@/stores/grabDebugStore";
+import { devLog } from "@/lib/devMode";
 
 type PullState = "idle" | "grabbing" | "popped" | "released";
 
@@ -69,7 +70,7 @@ export function useBeardPuller({
 
   const transition = useCallback((from: PullState, to: PullState, strandId?: number) => {
     stateRef.current = to;
-    console.log(`상태: ${from} → ${to}${strandId !== undefined ? ` (#${strandId})` : ""}`);
+    devLog(`상태: ${from} → ${to}${strandId !== undefined ? ` (#${strandId})` : ""}`);
   }, []);
 
   useEffect(() => {

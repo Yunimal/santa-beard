@@ -2,7 +2,7 @@
 import React, { Suspense, useState, useEffect, useRef, useMemo } from "react";
 import { Canvas, useThree, useFrame } from "@react-three/fiber";
 import { OrbitControls, Environment } from "@react-three/drei";
-import { useControls, button } from "leva";
+import { useControls, button, Leva } from "leva";
 import * as THREE from "three";
 import { Santa, Expression } from "@/components/Santa";
 import { BeardFloor } from "@/components/BeardFloor";
@@ -23,6 +23,7 @@ import {
   getReadReplyIds,
   clearMyWishes,
 } from "@/lib/deviceId";
+import { isDevMode, setDevKey, clearDevKey, devHeaders, devLog } from "@/lib/devMode";
 
 interface HomeClientProps {
   shareFrom?: number | null;
@@ -630,6 +631,7 @@ function RevisitNoReplyCard() {
 export function HomeClient({ shareFrom }: HomeClientProps) {
   const [expression, setExpression] = useState<Expression>("idle");
   const [paintMode, setPaintMode]   = useState(false);
+  const [devMode, setDevMode]       = useState(false);
 
   const cameraCmd = useRef<"floor" | "santa" | null>(null);
 
@@ -652,7 +654,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
   const phase = useGameStore((s) => s.phase);
   const enterRevisit = useGameStore((s) => s.enterRevisit);
 
-  // ── URL ?w= / ?s= 처리 + 재방문 감지 (마운트 1회) ──────────────────────
+  // ── URL ?w= / ?s= / ?dev= 처리 + 재방문 감지 (마운트 1회) ─────────────
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
 
@@ -675,6 +677,29 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
       useGameStore.getState().setShareFrom(shareFrom);
     }
 
+    // ?dev= 처리
+    const devParam = params.get("dev");
+    if (devParam === "off") {
+      clearDevKey();
+      params.delete("dev");
+    } else if (devParam !== null) {
+      const keyToVerify = devParam;
+      params.delete("dev");
+      fetch("/api/dev/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: keyToVerify }),
+      })
+        .then((r) => r.json())
+        .then((data: { ok: boolean }) => {
+          if (data.ok) {
+            setDevKey(keyToVerify);
+            setDevMode(true);
+          }
+        })
+        .catch(() => {});
+    }
+
     const newSearch = params.toString();
     window.history.replaceState(
       {},
@@ -682,13 +707,16 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
       newSearch ? `${window.location.pathname}?${newSearch}` : window.location.pathname,
     );
 
+    // 초기 dev mode 상태 설정
+    setDevMode(isDevMode());
+
     // localStorage 토큰 확인 → 재방문 흐름
     const tokens = getMyWishTokens();
     if (tokens.length === 0) return;
 
     fetch("/api/my-wishes", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...devHeaders() },
       body: JSON.stringify({ tokens }),
     })
       .then((r) => (r.ok ? r.json() : Promise.reject()))
@@ -722,7 +750,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     setExpression("happy");
     const t1 = setTimeout(() => setExpression("idle"), 2000);
     const t2 = setTimeout(() => {
-      console.log("마무리로 이동");
+      devLog("마무리로 이동");
       useGameStore.getState().advanceToFinish();
     }, 2500);
     return () => { clearTimeout(t1); clearTimeout(t2); };
@@ -774,11 +802,23 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
 
   return (
     <div style={{ width: "100vw", height: "100vh", background: "#fffbea", touchAction: "none", overflow: "hidden" }}>
-      <DevPanel expression={expression} onSelect={setExpression} />
-      <GrabDebugOverlay />
-      <PullerHUDDisplay />
-      <FloorTapDebugDisplay />
-      <PerfHUDDisplay />
+      <Leva hidden={!devMode} />
+      {devMode && <DevPanel expression={expression} onSelect={setExpression} />}
+      {devMode && <GrabDebugOverlay />}
+      {devMode && <PullerHUDDisplay />}
+      {devMode && <FloorTapDebugDisplay />}
+      {devMode && <PerfHUDDisplay />}
+      {devMode && (
+        <div style={{
+          position: "fixed", bottom: 4, left: 4,
+          fontSize: 10, fontWeight: 700,
+          color: "rgba(255,100,0,0.65)",
+          fontFamily: "monospace",
+          zIndex: 10000,
+          pointerEvents: "none",
+          letterSpacing: "0.08em",
+        }}>DEV</div>
+      )}
       <LetterOverlayMounted />
       <WishReadOverlayMounted />
       <NoMatchOverlay />

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useKakaoSdk } from "@/lib/useKakaoSdk";
+import { devLog } from "@/lib/devMode";
 
 interface SaveWishButtonProps {
   wishId: number | null;
@@ -20,7 +21,7 @@ export function SaveWishButton({ wishId, ownerToken, style }: SaveWishButtonProp
 
   const sendToKakao = () => {
     if (!window.Kakao?.Share) return;
-    console.log("[SaveWishButton] 내 수염 카톡 저장", { wishLink, cardImageUrl });
+    devLog("[SaveWishButton] 내 수염 카톡 저장", { wishLink, cardImageUrl });
     window.Kakao.Share.sendDefault({
       objectType: "feed",
       content: {

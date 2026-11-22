@@ -3,6 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { StrandData } from "./beardSampling";
 import { grabDebugStore } from "@/stores/grabDebugStore";
+import { devLog } from "@/lib/devMode";
 import { useGameStore } from "@/stores/gameStore";
 
 type BeardPickingProps = {
@@ -43,7 +44,7 @@ export function useBeardPicking({
   // ── pointerdown 판정 ───────────────────────────────────────────────────────
   useEffect(() => {
     const canvas = gl.domElement;
-    console.log("잡기 리스너 등록됨");
+    devLog("잡기 리스너 등록됨");
 
     const handleDown = (e: PointerEvent) => {
       if (!isIdleRef.current()) return;
@@ -103,7 +104,7 @@ export function useBeardPicking({
         }
       }
 
-      console.log(
+      devLog(
         `pointerdown 감지, 후보 ${visCount}개, 가장 가까운 거리 ${bestDist === Infinity ? "∞" : bestDist.toFixed(1)}px`,
       );
 
@@ -115,7 +116,7 @@ export function useBeardPicking({
         }
 
         const strand = strands[order[bestJ]];
-        console.log(`잡음: #${strand.id} (거리 ${bestDist.toFixed(1)}px)`);
+        devLog(`잡음: #${strand.id} (거리 ${bestDist.toFixed(1)}px)`);
 
         mesh.getMatrixAt(bestJ, instanceMat);
         const grabPoint = new THREE.Vector3().applyMatrix4(instanceMat).applyMatrix4(mesh.matrixWorld);

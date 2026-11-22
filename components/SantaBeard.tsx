@@ -11,6 +11,7 @@ import { useBeardPicking } from "./beardPicking";
 import { BeardStrands } from "./BeardStrands";
 import { overlayStore } from "@/stores/overlayStore";
 import { useGameStore } from "@/stores/gameStore";
+import { devLog } from "@/lib/devMode";
 import { TARGET_PULLS, START_AT, END_AT, computeBeardAmount } from "@/lib/beardConfig";
 
 export type { StrandData } from "./beardSampling";
@@ -128,7 +129,7 @@ export function SantaBeard({
     }
     if (target <= 0 && cur < 0.005 && !finaleTriggeredRef.current) {
       finaleTriggeredRef.current = true;
-      console.log("피날레!");
+      devLog("피날레!");
     }
   });
 

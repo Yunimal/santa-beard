@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabaseServer';
 import { checkSafety } from '@/lib/analyzeWish';
 import { checkReplyLimit } from '@/lib/rateLimits';
+import { isDevRequest } from '@/lib/serverDevAuth';
 import { NextRequest, NextResponse } from 'next/server';
 
 export async function POST(req: NextRequest) {
@@ -21,9 +22,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'invalid' }, { status: 400 });
   }
 
-  // 하루 답장 제한 + 안전 검사 병렬 실행
+  const dev = isDevRequest(req);
+
+  // 안전 검사는 개발 모드에도 항상 실행
   const [limitReached, safety] = await Promise.all([
-    checkReplyLimit(device_id),
+    dev ? Promise.resolve(false) : checkReplyLimit(device_id),
     checkSafety(text.trim()),
   ]);
 
