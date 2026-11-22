@@ -2,7 +2,7 @@
 import { useMemo, useRef, useEffect, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
-import { useControls } from "leva";
+import { useControls, button } from "leva";
 import * as THREE from "three";
 import { buildFallingStrandGeo } from "./beardGeometry";
 import {
@@ -61,6 +61,8 @@ function fillInstancedMesh(
   }
   mesh.count = n;
   mesh.instanceMatrix.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  mesh.computeBoundingBox();
 }
 
 function makeGlowTexture(): THREE.CanvasTexture {
@@ -249,6 +251,65 @@ function FloorClickDetector({ worldPos, clickRadius }: {
   return null;
 }
 
+// ── 상수 ──────────────────────────────────────────────────────────────────────
+
+const SEL_COLOR   = "#fffef4";
+const SEL_EMISSIVE = "#ffd080";
+
+// ── 단일 색칠 함수 ─────────────────────────────────────────────────────────────
+// 바닥 수염의 색은 오직 이 함수에서만 칠함. 재질 color는 절대 건드리지 않음.
+
+function paintFloorColors(
+  normalMeshRefs:  { current: (THREE.InstancedMesh | null)[] },
+  dimMeshRefs:     { current: (THREE.InstancedMesh | null)[] },
+  redMeshRefs:     { current: (THREE.InstancedMesh | null)[] },
+  greenMeshRefs:   { current: (THREE.InstancedMesh | null)[] },
+  normalBuckets:   FloorStrand[][],
+  dimBuckets:      FloorStrand[][],
+  redBuckets:      FloorStrand[][],
+  greenBuckets:    FloorStrand[][],
+  normalMat:       THREE.MeshPhysicalMaterial,
+  dimMat:          THREE.MeshPhysicalMaterial,
+  redMat:          THREE.MeshPhysicalMaterial,
+  greenMat:        THREE.MeshPhysicalMaterial,
+): void {
+  let nWhite = 0, nRed = 0, nGreen = 0;
+
+  normalBuckets.forEach((bucket, bi) => {
+    const mesh = normalMeshRefs.current[bi];
+    if (!mesh) return;
+    mesh.material = normalMat;
+    fillInstancedMesh(mesh, bucket, MAX_PER_BUCKET);
+    nWhite += bucket.length;
+  });
+
+  dimBuckets.forEach((bucket, bi) => {
+    const mesh = dimMeshRefs.current[bi];
+    if (!mesh) return;
+    mesh.material = dimMat;
+    fillInstancedMesh(mesh, bucket, MAX_DIM_BUCKET);
+    nWhite += bucket.length;
+  });
+
+  redBuckets.forEach((bucket, bi) => {
+    const mesh = redMeshRefs.current[bi];
+    if (!mesh) return;
+    mesh.material = redMat;
+    fillInstancedMesh(mesh, bucket, MAX_DIM_BUCKET);
+    nRed += bucket.length;
+  });
+
+  greenBuckets.forEach((bucket, bi) => {
+    const mesh = greenMeshRefs.current[bi];
+    if (!mesh) return;
+    mesh.material = greenMat;
+    fillInstancedMesh(mesh, bucket, MAX_DIM_BUCKET);
+    nGreen += bucket.length;
+  });
+
+  devLog(`바닥 색칠: 흰 ${nWhite} / 빨강 ${nRed} / 초록 ${nGreen}`);
+}
+
 // ── 메인 BeardFloor ───────────────────────────────────────────────────────────
 
 export function BeardFloor() {
@@ -287,19 +348,19 @@ export function BeardFloor() {
     emissiveBase, emissivePulseAmp,
     floatAmp, floatSpeed, floatBaseY,
     spotIntensity, clickRadius,
-    dimColorFloor,
+    floorBrightness,
   } = useControls("선택 수염", {
-    glowScale:        { value: 1.5,    min: 0.3, max: 5.0,  step: 0.05, label: "글로우 크기" },
-    glowPulseAmp:     { value: 0.35,   min: 0,   max: 1.5,  step: 0.05, label: "글로우 맥박폭" },
-    glowPulseSpeed:   { value: 0.6,    min: 0.1, max: 3.0,  step: 0.1,  label: "글로우 맥박 속도" },
-    emissiveBase:     { value: 2.5,    min: 0.5, max: 6.0,  step: 0.1,  label: "emissive 기본강도" },
-    emissivePulseAmp: { value: 0.6,    min: 0,   max: 2.0,  step: 0.1,  label: "emissive 맥박폭" },
-    floatAmp:         { value: 0.07,   min: 0,   max: 0.3,  step: 0.005,label: "둥둥 높이폭" },
-    floatSpeed:       { value: 0.5,    min: 0.1, max: 2.0,  step: 0.05, label: "둥둥 속도" },
-    floatBaseY:       { value: 0.15,   min: 0,   max: 0.5,  step: 0.01, label: "띄워진 높이" },
-    spotIntensity:    { value: 2.0,    min: 0,   max: 10.0, step: 0.1,  label: "스포트라이트 강도" },
-    clickRadius:      { value: 120,    min: 20,  max: 300,  step: 5,    label: "클릭 반경 (px)" },
-    dimColorFloor:    { value: "#bfb8ae",                               label: "floor 일반 수염색" },
+    glowScale:        { value: 1.5,    min: 0.3, max: 5.0,  step: 0.05,  label: "글로우 크기" },
+    glowPulseAmp:     { value: 0.35,   min: 0,   max: 1.5,  step: 0.05,  label: "글로우 맥박폭" },
+    glowPulseSpeed:   { value: 0.6,    min: 0.1, max: 3.0,  step: 0.1,   label: "글로우 맥박 속도" },
+    emissiveBase:     { value: 2.5,    min: 0.5, max: 6.0,  step: 0.1,   label: "emissive 기본강도" },
+    emissivePulseAmp: { value: 0.6,    min: 0,   max: 2.0,  step: 0.1,   label: "emissive 맥박폭" },
+    floatAmp:         { value: 0.07,   min: 0,   max: 0.3,  step: 0.005, label: "둥둥 높이폭" },
+    floatSpeed:       { value: 0.5,    min: 0.1, max: 2.0,  step: 0.05,  label: "둥둥 속도" },
+    floatBaseY:       { value: 0.15,   min: 0,   max: 0.5,  step: 0.01,  label: "띄워진 높이" },
+    spotIntensity:    { value: 2.0,    min: 0,   max: 10.0, step: 0.1,   label: "스포트라이트 강도" },
+    clickRadius:      { value: 120,    min: 20,  max: 300,  step: 5,     label: "클릭 반경 (px)" },
+    floorBrightness:  { value: 0.75,   min: 0.1, max: 1.0,  step: 0.05,  label: "floor 수염 밝기" },
   });
 
   // ── 서버 데이터 페치 (pulled/receipt/revisit 단계부터 미리 로드) ──────────────────
@@ -366,17 +427,39 @@ export function BeardFloor() {
   useEffect(() => () => { geos.forEach(g => g.dispose()); }, [geos]);
 
   // ── 소재 ─────────────────────────────────────────────────────────────────
-  const normalMat = useMemo(() => new THREE.MeshPhysicalMaterial({
-    color: "#f4efe6", roughness: 0.4, metalness: 0,
-    clearcoat: 0.4, clearcoatRoughness: 0.3,
-  }), []);
+  const normalMat = useMemo(() => {
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: "#f4efe6", roughness: 0.4, metalness: 0,
+      clearcoat: 0.4, clearcoatRoughness: 0.3,
+    });
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uBrightness = { value: mat.userData.targetBrightness ?? 1.0 };
+      mat.userData.shader = shader;
+      shader.fragmentShader = 'uniform float uBrightness;\n' + shader.fragmentShader.replace(
+        '#include <output_fragment>',
+        '#include <output_fragment>\ngl_FragColor.rgb *= uBrightness;',
+      );
+    };
+    return mat;
+  }, []);
 
-  const dimMat = useMemo(() => new THREE.MeshPhysicalMaterial({
-    color: "#f4efe6", roughness: 0.4, metalness: 0,
-    clearcoat: 0.4, clearcoatRoughness: 0.3,
-    emissive: new THREE.Color("#e8a050"),
-    emissiveIntensity: 0.4,
-  }), []);
+  const dimMat = useMemo(() => {
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: "#f4efe6", roughness: 0.4, metalness: 0,
+      clearcoat: 0.4, clearcoatRoughness: 0.3,
+      emissive: new THREE.Color("#e8a050"),
+      emissiveIntensity: 0.4,
+    });
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uBrightness = { value: mat.userData.targetBrightness ?? 1.0 };
+      mat.userData.shader = shader;
+      shader.fragmentShader = 'uniform float uBrightness;\n' + shader.fragmentShader.replace(
+        '#include <output_fragment>',
+        '#include <output_fragment>\ngl_FragColor.rgb *= uBrightness;',
+      );
+    };
+    return mat;
+  }, []);
 
   const redMat = useMemo(() => new THREE.MeshPhysicalMaterial({
     color: "#D40004", roughness: 0.55, metalness: 0,
@@ -423,32 +506,18 @@ export function BeardFloor() {
     selectedMat.dispose(); myWishMat.dispose();
   }, [normalMat, dimMat, redMat, greenMat, selectedMat, myWishMat]);
 
-  // 답장 수염 단색 소재
-  const candyData = useMemo(() => {
-    const mat = new THREE.MeshPhysicalMaterial({
-      roughness: 0.5, metalness: 0,
-      clearcoat: 0.5, clearcoatRoughness: 0.3,
-      color: "#D40004",
-      emissive: new THREE.Color("#D40004"),
-      emissiveIntensity: 3.5,
-      toneMapped: false,
-    });
-    return { mat };
-  }, []);
-  useEffect(() => () => { candyData.mat.dispose(); }, [candyData]);
-
   type CandyMode = "off" | "flash" | "steady" | "settling" | "settled";
   const candyRef = useRef<{ mode: CandyMode; flashProg: number }>({ mode: "off", flashProg: 0 });
 
-  // ── floor/revisit 단계에서 나머지 수염 어둡게 ────────────────────────────────
-  // redMat/greenMat 색은 다른 로직에 의해 덮어써질 수 있으므로 항상 명시적으로 유지
+  // ── floor/revisit 단계에서 나머지 수염 어둡게 (uBrightness uniform만 조절, color 불변) ───
   useEffect(() => {
-    const dimC = (phase === "floor" || phase === "revisit") ? dimColorFloor : "#f4efe6";
-    normalMat.color.set(dimC);
-    dimMat.color.set(dimC);
-    redMat.color.set("#D40004");
-    greenMat.color.set("#1D9641");
-  }, [phase, normalMat, dimMat, dimColorFloor, redMat, greenMat]);
+    const dim = (phase === "floor" || phase === "revisit");
+    const b = dim ? floorBrightness : 1.0;
+    if (normalMat.userData.shader) normalMat.userData.shader.uniforms.uBrightness.value = b;
+    else normalMat.userData.targetBrightness = b;
+    if (dimMat.userData.shader) dimMat.userData.shader.uniforms.uBrightness.value = b;
+    else dimMat.userData.targetBrightness = b;
+  }, [phase, floorBrightness, normalMat, dimMat]);
 
   // ── 서버 데이터 → FloorStrand 배열 변환 (장식용 패딩 포함) ─────────────────
   const hillWidth = floorSpread * floorSpread * 0.89;
@@ -569,63 +638,48 @@ export function BeardFloor() {
   const greenMeshRefs   = useRef<Array<THREE.InstancedMesh | null>>(Array(NUM_BUCKETS).fill(null));
   const selectedMeshRef = useRef<THREE.InstancedMesh | null>(null);
 
+  useControls("바닥 메시 점검", {
+    "메시 점검": button(() => {
+      const groups: [string, { current: (THREE.InstancedMesh | null)[] }][] = [
+        ["normal", normalMeshRefs],
+        ["dim",    dimMeshRefs],
+        ["red",    redMeshRefs],
+        ["green",  greenMeshRefs],
+      ];
+      for (const [name, refs] of groups) {
+        refs.current.forEach((mesh, i) => {
+          if (!mesh) return;
+          const r = mesh.boundingSphere?.radius ?? -1;
+          const c = (mesh.material as THREE.MeshPhysicalMaterial).color?.getHexString() ?? "?";
+          console.log(`[${name}/${i}] visible=${mesh.visible} count=${mesh.count} frustumCulled=${mesh.frustumCulled} bsRadius=${r.toFixed(3)} color=#${c}`);
+        });
+      }
+      const sel = selectedMeshRef.current;
+      if (sel) {
+        const r = sel.boundingSphere?.radius ?? -1;
+        const c = (sel.material as THREE.MeshPhysicalMaterial).color?.getHexString() ?? "?";
+        console.log(`[selected] visible=${sel.visible} count=${sel.count} frustumCulled=${sel.frustumCulled} bsRadius=${r.toFixed(3)} color=#${c}`);
+      }
+    }),
+  });
+
+  // 지오메트리만 갱신 (재질은 paintFloorColors에서 관리)
   useEffect(() => {
     normalMeshRefs.current.forEach((mesh, i) => { if (mesh) mesh.geometry = geos[i]; });
     dimMeshRefs.current.forEach(   (mesh, i) => { if (mesh) mesh.geometry = geos[i]; });
-    // selectedGeoIdx가 바뀌면(=selectedWish 세팅) selected mesh가 재생성되면서
-    // R3F reconciler가 red/green 재질을 초기화할 수 있음 → 명시적으로 재적용
-    redMeshRefs.current.forEach((mesh, i) => {
-      if (!mesh) return;
-      mesh.geometry = geos[i];
-      (mesh as THREE.InstancedMesh).material = redMat;
-      redMat.color.set("#D40004");
-    });
-    greenMeshRefs.current.forEach((mesh, i) => {
-      if (!mesh) return;
-      mesh.geometry = geos[i];
-      (mesh as THREE.InstancedMesh).material = greenMat;
-      greenMat.color.set("#1D9641");
-    });
+    redMeshRefs.current.forEach(   (mesh, i) => { if (mesh) mesh.geometry = geos[i]; });
+    greenMeshRefs.current.forEach( (mesh, i) => { if (mesh) mesh.geometry = geos[i]; });
     if (selectedMeshRef.current) selectedMeshRef.current.geometry = geos[selectedGeoIdx];
-  }, [geos, selectedGeoIdx, redMat, greenMat]);
+  }, [geos, selectedGeoIdx]);
 
+  // 모든 바닥 색칠은 오직 이 effect 하나에서만 실행
   useEffect(() => {
-    normalBuckets.forEach((bucket, bi) => {
-      const mesh = normalMeshRefs.current[bi];
-      if (mesh) fillInstancedMesh(mesh, bucket, MAX_PER_BUCKET);
-    });
-  }, [normalBuckets]);
-
-  useEffect(() => {
-    dimBuckets.forEach((bucket, bi) => {
-      const mesh = dimMeshRefs.current[bi];
-      if (mesh) fillInstancedMesh(mesh, bucket, MAX_DIM_BUCKET);
-    });
-  }, [dimBuckets]);
-
-  useEffect(() => {
-    const count = redBuckets.reduce((sum, b) => sum + b.length, 0);
-    redBuckets.forEach((bucket, bi) => {
-      const mesh = redMeshRefs.current[bi];
-      if (!mesh) return;
-      (mesh as THREE.InstancedMesh).material = redMat;
-      redMat.color.set("#D40004");
-      fillInstancedMesh(mesh, bucket, MAX_DIM_BUCKET);
-    });
-    if (count > 0) devLog(`답장받은 수염 ${count}개 색칠됨 (빨강)`);
-  }, [redBuckets, redMat]);
-
-  useEffect(() => {
-    const count = greenBuckets.reduce((sum, b) => sum + b.length, 0);
-    greenBuckets.forEach((bucket, bi) => {
-      const mesh = greenMeshRefs.current[bi];
-      if (!mesh) return;
-      (mesh as THREE.InstancedMesh).material = greenMat;
-      greenMat.color.set("#1D9641");
-      fillInstancedMesh(mesh, bucket, MAX_DIM_BUCKET);
-    });
-    if (count > 0) devLog(`답장받은 수염 ${count}개 색칠됨 (초록)`);
-  }, [greenBuckets, greenMat]);
+    paintFloorColors(
+      normalMeshRefs, dimMeshRefs, redMeshRefs, greenMeshRefs,
+      normalBuckets, dimBuckets, redBuckets, greenBuckets,
+      normalMat, dimMat, redMat, greenMat,
+    );
+  }, [normalBuckets, dimBuckets, redBuckets, greenBuckets, normalMat, dimMat, redMat, greenMat]);
 
   // ── 선택 수염 애니메이션용 캐시 ───────────────────────────────────────────
   const selAnimRef = useRef({ s: 1, quat: new THREE.Quaternion(), baseY: FLOOR_WORLD_Y, x: 0, z: 0 });
@@ -650,30 +704,27 @@ export function BeardFloor() {
     }
   }, [phase]);
 
-  // sending_reply: 보내기 버튼 클릭 즉시 캔디 색 적용 + 0.3초 착지
+  // sending_reply: selectedMat에 직접 캔디 색 적용 (재질 교체 없음)
   useEffect(() => {
     if (phase !== "sending_reply") return;
-    if (candyRef.current.mode !== "off") return; // 이미 적용됨
+    if (candyRef.current.mode !== "off") return;
     const { selectedWish: sw } = useGameStore.getState();
     const found = serverStrands.find(s => s.id === sw?.id);
-    // reply_color가 있으면 사용, 없으면 id 기반 결정적 랜덤
     const preview = found?.reply_color || ((sw?.id ?? 0) % 2 === 0 ? "red" : "green");
     const col = preview === "green" ? "#1D9641" : "#D40004";
-    candyData.mat.color.set(col);
-    candyData.mat.emissive.set(col);
-    candyData.mat.emissiveIntensity = 2.5;
+    selectedMat.color.set(col);
+    selectedMat.emissive.set(col);
+    selectedMat.emissiveIntensity = 2.5;
     candyRef.current = { mode: "settling", flashProg: 0 };
     riseRef.current  = { mode: "settling", progress: 0 };
-    const mesh = selectedMeshRef.current;
-    if (mesh) (mesh as THREE.InstancedMesh).material = candyData.mat;
-  }, [phase, candyData, serverStrands]);
+  }, [phase, selectedMat, serverStrands]);
 
   // replyReverted: 오류 시 캔디 되돌리기
   useEffect(() => {
     if (!replyReverted) return;
     candyRef.current = { mode: "off", flashProg: 0 };
-    const mesh = selectedMeshRef.current;
-    if (mesh) (mesh as THREE.InstancedMesh).material = selectedMat;
+    selectedMat.color.set(SEL_COLOR);
+    selectedMat.emissive.set(SEL_EMISSIVE);
     riseRef.current = { mode: "risen", progress: 1 };
   }, [replyReverted, selectedMat]);
 
@@ -686,8 +737,8 @@ export function BeardFloor() {
     if (mountKey === 0) return;
     candyRef.current = { mode: "off", flashProg: 0 };
     riseRef.current  = { mode: "idle", progress: 0 };
-    const mesh = selectedMeshRef.current;
-    if (mesh) (mesh as THREE.InstancedMesh).material = selectedMat;
+    selectedMat.color.set(SEL_COLOR);
+    selectedMat.emissive.set(SEL_EMISSIVE);
   }, [mountKey, selectedMat]);
 
   useEffect(() => {
@@ -707,23 +758,24 @@ export function BeardFloor() {
     if (candy.mode !== "off") {
       if (candy.mode === "flash") {
         candy.flashProg = Math.min(1, candy.flashProg + delta / 0.4);
-        candyData.mat.emissiveIntensity = 5.0 + Math.max(0, 1 - candy.flashProg) * 7;
+        selectedMat.emissiveIntensity = 5.0 + Math.max(0, 1 - candy.flashProg) * 7;
         if (candy.flashProg >= 1) candy.mode = "settling";
       } else if (candy.mode === "steady") {
-        candyData.mat.emissiveIntensity = 4.5 + 0.5 * Math.sin(t * 2.5);
+        selectedMat.emissiveIntensity = 4.5 + 0.5 * Math.sin(t * 2.5);
       } else if (candy.mode === "settling") {
         candy.flashProg = Math.min(1, candy.flashProg + delta / 0.3);
-        candyData.mat.emissiveIntensity = 2.5 * (1 - candy.flashProg) + 0.3 * candy.flashProg;
+        selectedMat.emissiveIntensity = 2.5 * (1 - candy.flashProg) + 0.3 * candy.flashProg;
         if (candy.flashProg >= 1) {
-          candyData.mat.emissiveIntensity = 0.3;
+          selectedMat.emissiveIntensity = 0.3;
           candy.mode = "settled";
         }
       } else {
         // settled
-        candyData.mat.emissiveIntensity = 0.3;
+        selectedMat.emissiveIntensity = 0.3;
       }
     } else {
-      selectedMat.emissive.set("#ffd080");
+      selectedMat.color.set(SEL_COLOR);
+      selectedMat.emissive.set(SEL_EMISSIVE);
       const baseIntensity = emissiveBase + emissivePulseAmp * Math.sin(t * 1.4);
       const riseNow = riseRef.current;
       if (riseNow.mode === "sniffling" && riseNow.progress > 0.5) {
@@ -805,6 +857,7 @@ export function BeardFloor() {
           key={`n${i}`}
           ref={el => { normalMeshRefs.current[i] = el; }}
           args={[geo, normalMat, MAX_PER_BUCKET]}
+          frustumCulled={false}
           raycast={() => null}
         />
       ))}
@@ -814,6 +867,7 @@ export function BeardFloor() {
           key={`d${i}`}
           ref={el => { dimMeshRefs.current[i] = el; }}
           args={[geo, dimMat, MAX_DIM_BUCKET]}
+          frustumCulled={false}
           raycast={() => null}
         />
       ))}
@@ -823,6 +877,7 @@ export function BeardFloor() {
           key={`r${i}`}
           ref={el => { redMeshRefs.current[i] = el; }}
           args={[geo, redMat, MAX_DIM_BUCKET]}
+          frustumCulled={false}
           raycast={() => null}
         />
       ))}
@@ -832,6 +887,7 @@ export function BeardFloor() {
           key={`g${i}`}
           ref={el => { greenMeshRefs.current[i] = el; }}
           args={[geo, greenMat, MAX_DIM_BUCKET]}
+          frustumCulled={false}
           raycast={() => null}
         />
       ))}
@@ -839,6 +895,7 @@ export function BeardFloor() {
       <instancedMesh
         ref={el => { selectedMeshRef.current = el; }}
         args={[geos[selectedGeoIdx], selectedMat, 1]}
+        frustumCulled={false}
         raycast={() => null}
       />
       {/* revisit 모드: 내 소원 수염 (오렌지 글로우) + 편지 봉투 */}
