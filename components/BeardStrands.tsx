@@ -261,6 +261,8 @@ export function BeardStrands({
           popBounced.current = false;
           proxyOpacityRef.current = 1.0;
           proxyMat.opacity = 1.0;
+          // 영수증·HUD 수염이 항상 이번 뽑기 값을 쓰도록 고정
+          useGameStore.getState().setReceiptStrand(thickness, curl);
           if (wishId === null) useGameStore.getState().setStrandProps(thickness, curl);
 
           floatProgressRef.current = 0;

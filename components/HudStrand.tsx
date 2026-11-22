@@ -123,9 +123,10 @@ function HudScene({
 }
 
 export function HudStrand() {
-  const phase           = useGameStore((s) => s.phase);
-  const strandThickness = useGameStore((s) => s.strandThickness);
-  const strandCurl      = useGameStore((s) => s.strandCurl);
+  const phase            = useGameStore((s) => s.phase);
+  const receiptThickness = useGameStore((s) => s.receiptThickness);
+  const receiptCurl      = useGameStore((s) => s.receiptCurl);
+  const receiptReady     = useGameStore((s) => s.receiptReady);
 
   const { hudTop, hudLength } = useControls("수염 영수증", {
     hudTop:    { value: 0.24, min: 0.00, max: 0.60, step: 0.01, label: "세로 위치 (위에서 비율)" },
@@ -137,6 +138,8 @@ export function HudStrand() {
 
   useEffect(() => {
     if (phase === "receipt") {
+      // 서버값 또는 뽑기값이 고정될 때까지 대기
+      if (!receiptReady) return;
       setMounted(true);
       setFadeIn(true);
     } else if (phase === "floor" || phase === "intro") {
@@ -144,11 +147,11 @@ export function HudStrand() {
       const t = setTimeout(() => setMounted(false), 450);
       return () => clearTimeout(t);
     }
-  }, [phase]);
+  }, [phase, receiptReady]);
 
   const geo = useMemo(
-    () => buildFallingStrandGeo(strandThickness, strandCurl, FLOOR_LEN_MUL, FLOOR_THICK_MUL),
-    [strandThickness, strandCurl],
+    () => buildFallingStrandGeo(receiptThickness, receiptCurl, FLOOR_LEN_MUL, FLOOR_THICK_MUL),
+    [receiptThickness, receiptCurl],
   );
   useEffect(() => () => geo.dispose(), [geo]);
 

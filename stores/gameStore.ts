@@ -50,6 +50,7 @@ interface GameState {
   brightnessIncrease: number | null;
   replyColor: string | null;
   myWishReplied: boolean;
+  replyReverted: number; // 오류 시 증가 → BeardFloor가 감지해 캔디 되돌림
 
   // 재방문 흐름
   myWishes: MyWishData[];
@@ -64,6 +65,10 @@ interface GameState {
   reset: () => void;
   triggerShake: () => void;
   setStrandProps: (thickness: number, curl: number) => void;
+  receiptThickness: number;
+  receiptCurl: number;
+  receiptReady: boolean;
+  setReceiptStrand: (thickness: number, curl: number) => void;
   triggerLanding: () => void;
   setSelectedFloorPos: (pos: [number, number, number]) => void;
   setMatchedWish: (wish: WishItem) => void;
@@ -71,6 +76,7 @@ interface GameState {
   startReplying: () => void;
   dismissWish: () => void;
   beginSendReply: () => void;
+  revertSendReply: () => void;
   advanceToStrandLit: () => void;
   sendReply: () => void;
   advanceToFinish: () => void;
@@ -104,6 +110,9 @@ export const useGameStore = create<GameState>((set) => ({
   mountKey: 0,
   strandThickness: 0,
   strandCurl: 0,
+  receiptThickness: 0,
+  receiptCurl: 0,
+  receiptReady: false,
   landingKey: 0,
   selectedFloorPos: null,
   selectedWish: null,
@@ -120,6 +129,7 @@ export const useGameStore = create<GameState>((set) => ({
   brightnessIncrease: null,
   replyColor: null,
   myWishReplied: false,
+  replyReverted: 0,
   myWishes: [],
   readingMyWish: null,
   readReplyIds: [],
@@ -136,10 +146,12 @@ export const useGameStore = create<GameState>((set) => ({
     wishId: null, ownerToken: null, thickPct: null, curlPct: null, wishType: null,
     wishApiError: false, wishAbusive: false, wishDailyLimit: false, noMatchAvailable: false,
     brightnessIncrease: null, replyColor: null, myWishReplied: false,
+    receiptThickness: 0, receiptCurl: 0, receiptReady: false,
     myWishes: [], readingMyWish: null, readReplyIds: [],
   })),
   triggerShake:      () => set((s) => ({ shakeCount: s.shakeCount + 1 })),
   setStrandProps:    (thickness, curl) => set({ strandThickness: thickness, strandCurl: curl }),
+  setReceiptStrand:  (thickness, curl) => set({ receiptThickness: thickness, receiptCurl: curl, receiptReady: true }),
   triggerLanding:    () => set((s) => ({ landingKey: s.landingKey + 1 })),
   setSelectedFloorPos: (pos) => set({ selectedFloorPos: pos }),
   setMatchedWish:     (wish) => set({ selectedWish: wish }),
@@ -147,6 +159,7 @@ export const useGameStore = create<GameState>((set) => ({
   startReplying:      () => set({ phase: "replying" }),
   dismissWish:        () => set({ phase: "finish", strandDismissed: true }),
   beginSendReply:     () => set({ phase: "sending_reply" }),
+  revertSendReply:    () => set((s) => ({ phase: "replying", replyReverted: s.replyReverted + 1 })),
   advanceToStrandLit: () => set({ phase: "strand_lit" }),
   sendReply:          () => set({ phase: "replied" }),
   advanceToFinish:    () => set({ phase: "finish" }),
@@ -156,6 +169,7 @@ export const useGameStore = create<GameState>((set) => ({
     wishId: null, ownerToken: null, thickPct: null, curlPct: null, wishType: null,
     wishApiError: false, wishAbusive: false, wishDailyLimit: false, noMatchAvailable: false,
     brightnessIncrease: null, replyColor: null, myWishReplied: false,
+    receiptThickness: 0, receiptCurl: 0, receiptReady: false,
     myWishes: [], readingMyWish: null,
   })),
   setWishResult: (id, ownerToken, thickness, curl, thickPct, curlPct, wishType) =>

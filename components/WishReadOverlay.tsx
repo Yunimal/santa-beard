@@ -24,6 +24,7 @@ export function WishReadOverlay() {
   const startReplying   = useGameStore((s) => s.startReplying);
   const dismissWish     = useGameStore((s) => s.dismissWish);
   const beginSendReply  = useGameStore((s) => s.beginSendReply);
+  const revertSendReply = useGameStore((s) => s.revertSendReply);
   const advanceToFinish = useGameStore((s) => s.advanceToFinish);
   const setReplyResult  = useGameStore((s) => s.setReplyResult);
 
@@ -133,10 +134,12 @@ export function WishReadOverlay() {
       return;
     }
 
-    // 즉시 날아가는 연출 시작 — 서버 응답은 뒤에서 기다림
+    // 즉시 연출 시작 — 색 변경·효과 꺼짐·착지를 서버 응답 전에 바로 적용
     setAnimState("flying");
+    beginSendReply();  // phase = "sending_reply" → BeardFloor가 즉시 캔디 색 적용
 
     const returnWithError = (errorType: ReplyError, finishDelay?: number) => {
+      revertSendReply(); // 캔디 색·2단계 효과 되돌리기
       setAnimState("returning");
       setTimeout(() => {
         setSending(false);
@@ -171,6 +174,7 @@ export function WishReadOverlay() {
           returnWithError("abusive");
         } else if (res.status === 422 && data.error === "crisis") {
           // crisis: 편지 돌아온 뒤 오버레이로 전환
+          revertSendReply();
           setAnimState("returning");
           setTimeout(() => {
             setSending(false);
@@ -182,9 +186,8 @@ export function WishReadOverlay() {
         return;
       }
 
-      // 성공 → 결과 저장 (편지는 이미 날아가는 중)
+      // 성공 → 결과 저장 (phase는 이미 sending_reply, 색은 strand_lit에서 보정)
       setReplyResult(data.brightnessIncrease ?? 0, data.replyColor ?? "red");
-      beginSendReply();
     } catch {
       returnWithError("retry");
     }

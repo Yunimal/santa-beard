@@ -256,6 +256,7 @@ export function BeardFloor() {
   const readReplyIds        = useGameStore(s => s.readReplyIds);
   const readingMyWish       = useGameStore(s => s.readingMyWish);
   const openMyWishReply     = useGameStore(s => s.openMyWishReply);
+  const replyReverted       = useGameStore(s => s.replyReverted);
 
   // 서버 데이터 상태
   const [serverStrands, setServerStrands] = useState<FloorApiStrand[]>([]);
@@ -427,7 +428,7 @@ export function BeardFloor() {
   }, []);
   useEffect(() => () => { candyData.mat.dispose(); }, [candyData]);
 
-  type CandyMode = "off" | "flash" | "steady";
+  type CandyMode = "off" | "flash" | "steady" | "settling" | "settled";
   const candyRef = useRef<{ mode: CandyMode; flashProg: number }>({ mode: "off", flashProg: 0 });
 
   // ── floor/revisit 단계에서 나머지 수염 어둡게 ─────────────────────────────────────
@@ -629,7 +630,7 @@ export function BeardFloor() {
   const posVecRef  = useRef(new THREE.Vector3());
   const sclVecRef  = useRef(new THREE.Vector3());
 
-  type RiseMode = "idle" | "rising" | "risen" | "sniffling" | "gone";
+  type RiseMode = "idle" | "rising" | "risen" | "sniffling" | "gone" | "settling" | "settled";
   const riseRef  = useRef<{ mode: RiseMode; progress: number }>({ mode: "idle", progress: 0 });
   const phaseRef = useRef<GamePhase>(phase);
   useEffect(() => { phaseRef.current = phase; }, [phase]);
@@ -646,17 +647,49 @@ export function BeardFloor() {
     }
   }, [phase]);
 
-  // strand_lit: 캔디케인 소재로 교체 (서버가 준 reply_color 사용)
+  // sending_reply: 보내기 버튼 클릭 즉시 캔디 색 적용 + 0.3초 착지
+  useEffect(() => {
+    if (phase !== "sending_reply") return;
+    if (candyRef.current.mode !== "off") return; // 이미 적용됨
+    const { selectedWish: sw } = useGameStore.getState();
+    const found = serverStrands.find(s => s.id === sw?.id);
+    // reply_color가 있으면 사용, 없으면 id 기반 결정적 랜덤
+    const preview = found?.reply_color || ((sw?.id ?? 0) % 2 === 0 ? "red" : "green");
+    const col = preview === "green" ? "#1D9641" : "#D40004";
+    candyData.mat.color.set(col);
+    candyData.mat.emissive.set(col);
+    candyData.mat.emissiveIntensity = 2.5;
+    candyRef.current = { mode: "settling", flashProg: 0 };
+    riseRef.current  = { mode: "settling", progress: 0 };
+    const mesh = selectedMeshRef.current;
+    if (mesh) (mesh as THREE.InstancedMesh).material = candyData.mat;
+  }, [phase, candyData, serverStrands]);
+
+  // strand_lit: 서버 응답 색으로 보정 (sending_reply 미리보기와 다를 경우)
   useEffect(() => {
     if (phase !== "strand_lit") return;
     const { replyColor } = useGameStore.getState();
     const col = replyColor === "green" ? "#1D9641" : "#D40004";
     candyData.mat.color.set(col);
     candyData.mat.emissive.set(col);
-    candyRef.current = { mode: "flash", flashProg: 0 };
-    const mesh = selectedMeshRef.current;
-    if (mesh) (mesh as THREE.InstancedMesh).material = candyData.mat;
+    if (candyRef.current.mode === "off") {
+      // sending_reply useEffect가 미처 실행되지 않은 경우 여기서 적용
+      candyData.mat.emissiveIntensity = 2.5;
+      candyRef.current = { mode: "settling", flashProg: 0 };
+      riseRef.current  = { mode: "settling", progress: 0 };
+      const mesh = selectedMeshRef.current;
+      if (mesh) (mesh as THREE.InstancedMesh).material = candyData.mat;
+    }
   }, [phase, candyData]);
+
+  // replyReverted: 오류 시 캔디 되돌리기
+  useEffect(() => {
+    if (!replyReverted) return;
+    candyRef.current = { mode: "off", flashProg: 0 };
+    const mesh = selectedMeshRef.current;
+    if (mesh) (mesh as THREE.InstancedMesh).material = selectedMat;
+    riseRef.current = { mode: "risen", progress: 1 };
+  }, [replyReverted, selectedMat]);
 
   useEffect(() => {
     if (!strandDismissed) return;
@@ -689,13 +722,30 @@ export function BeardFloor() {
       if (candy.mode === "flash") {
         candy.flashProg = Math.min(1, candy.flashProg + delta / 0.4);
         candyData.mat.emissiveIntensity = 5.0 + Math.max(0, 1 - candy.flashProg) * 7;
-        if (candy.flashProg >= 1) candy.mode = "steady";
-      } else {
+        if (candy.flashProg >= 1) candy.mode = "settling";
+      } else if (candy.mode === "steady") {
         candyData.mat.emissiveIntensity = 4.5 + 0.5 * Math.sin(t * 2.5);
+      } else if (candy.mode === "settling") {
+        candy.flashProg = Math.min(1, candy.flashProg + delta / 0.3);
+        candyData.mat.emissiveIntensity = 2.5 * (1 - candy.flashProg) + 0.3 * candy.flashProg;
+        if (candy.flashProg >= 1) {
+          candyData.mat.emissiveIntensity = 0.3;
+          candy.mode = "settled";
+        }
+      } else {
+        // settled
+        candyData.mat.emissiveIntensity = 0.3;
       }
     } else {
       selectedMat.emissive.set("#ffd080");
-      selectedMat.emissiveIntensity = emissiveBase + emissivePulseAmp * Math.sin(t * 1.4);
+      const baseIntensity = emissiveBase + emissivePulseAmp * Math.sin(t * 1.4);
+      const riseNow = riseRef.current;
+      if (riseNow.mode === "sniffling" && riseNow.progress > 0.5) {
+        const fadeT = (riseNow.progress - 0.5) / 0.5;
+        selectedMat.emissiveIntensity = baseIntensity * (1 - fadeT);
+      } else {
+        selectedMat.emissiveIntensity = baseIntensity;
+      }
     }
 
     const mesh = selectedMeshRef.current;
@@ -725,6 +775,15 @@ export function BeardFloor() {
       if (rise.progress >= 1) rise.mode = "risen";
     } else if (rise.mode === "risen") {
       extraY = 0.45;
+    } else if (rise.mode === "settling") {
+      rise.progress = Math.min(1, rise.progress + delta / 0.3);
+      extraY = 0.45 * (1 - easeOutCubic(rise.progress));
+      if (rise.progress >= 1) {
+        rise.mode = "settled";
+        extraY = 0;
+      }
+    } else if (rise.mode === "settled") {
+      extraY = 0;
     } else if (rise.mode === "sniffling") {
       rise.progress = Math.min(1, rise.progress + delta / 1.0);
       if (rise.progress < 0.5) {
