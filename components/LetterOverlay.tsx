@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { getDeviceId, saveMyWish, saveMyWishMapping } from "@/lib/deviceId";
 import { devHeaders } from "@/lib/devMode";
+import { unlockAudio } from "@/lib/murmurAudio";
 
 type AnimState = "entering" | "floating" | "shaking" | "sending" | "gone";
 
@@ -363,7 +364,7 @@ export function LetterOverlay() {
         pointerEvents: phase === "intro" ? "auto" : "none",
         cursor: phase === "intro" ? "pointer" : "default",
       }}
-      onClick={phase === "intro" ? () => advanceToWriting() : undefined}
+      onClick={phase === "intro" ? () => { unlockAudio(); advanceToWriting(); } : undefined}
     >
       {/* 편지지 카드 */}
       <div

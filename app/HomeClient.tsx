@@ -8,6 +8,7 @@ import { Santa, Expression } from "@/components/Santa";
 import { BeardFloor } from "@/components/BeardFloor";
 import { DevPanel } from "@/components/DevPanel";
 import { GrabDebugOverlay } from "@/components/GrabDebugOverlay";
+import { FloorMurmurOverlay } from "@/components/FloorMurmurOverlay";
 import { LetterOverlay } from "@/components/LetterOverlay";
 import { StrandInfoCard } from "@/components/StrandInfoCard";
 import { WishReadOverlay } from "@/components/WishReadOverlay";
@@ -24,6 +25,7 @@ import {
   clearMyWishes,
 } from "@/lib/deviceId";
 import { isDevMode, setDevKey, clearDevKey, devHeaders, devLog } from "@/lib/devMode";
+import { isMuted, setMuted } from "@/lib/murmurAudio";
 
 interface HomeClientProps {
   shareFrom?: number | null;
@@ -533,6 +535,59 @@ function CameraController({
   return <OrbitControls makeDefault enabled={!paintMode} />;
 }
 
+// ── 소리 토글 버튼 ───────────────────────────────────────────────────────────
+function SoundToggleButton() {
+  const [muted, setMutedState] = useState(false);
+  useEffect(() => { setMutedState(isMuted()); }, []);
+
+  const toggle = () => {
+    const next = !muted;
+    setMuted(next);
+    setMutedState(next);
+  };
+
+  return (
+    <button
+      onClick={toggle}
+      aria-label={muted ? "소리 켜기" : "소리 끄기"}
+      style={{
+        position: "fixed",
+        top: 16,
+        right: 16,
+        zIndex: 450,
+        width: 36,
+        height: 36,
+        borderRadius: "50%",
+        border: "none",
+        background: "rgba(255,255,255,0.78)",
+        backdropFilter: "blur(4px)",
+        boxShadow: "0 1px 6px rgba(0,0,0,0.12)",
+        cursor: "pointer",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        color: "#5a3e2b",
+        padding: 0,
+        touchAction: "manipulation",
+      }}
+    >
+      {muted ? (
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none">
+          <path d="M2 7H6L10 3V17L6 13H2V7Z" fill="currentColor" />
+          <line x1="13" y1="7" x2="18" y2="13" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          <line x1="18" y1="7" x2="13" y2="13" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      ) : (
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none">
+          <path d="M2 7H6L10 3V17L6 13H2V7Z" fill="currentColor" />
+          <path d="M13 6.5C14 7.5 14.6 8.7 14.6 10C14.6 11.3 14 12.5 13 13.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <path d="M15.5 4C17.3 5.8 18.3 7.8 18.3 10C18.3 12.2 17.3 14.2 15.5 16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      )}
+    </button>
+  );
+}
+
 // ── 소원 crisis 오버레이 ─────────────────────────────────────────────────────
 function WishCrisisOverlay() {
   const phase = useGameStore((s) => s.phase);
@@ -804,6 +859,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     <div style={{ width: "100vw", height: "100vh", background: "#fffbea", touchAction: "none", overflow: "hidden" }}>
       <Leva hidden={!devMode} />
       {devMode && <DevPanel expression={expression} onSelect={setExpression} />}
+      <FloorMurmurOverlay />
       {devMode && <GrabDebugOverlay />}
       {devMode && <PullerHUDDisplay />}
       {devMode && <FloorTapDebugDisplay />}
@@ -819,6 +875,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
           letterSpacing: "0.08em",
         }}>DEV</div>
       )}
+      <SoundToggleButton />
       <LetterOverlayMounted />
       <WishReadOverlayMounted />
       <NoMatchOverlay />

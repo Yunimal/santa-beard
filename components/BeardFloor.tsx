@@ -13,6 +13,8 @@ import { useGameStore, type GamePhase } from "@/stores/gameStore";
 import { overlayStore } from "@/stores/overlayStore";
 import { getDeviceId } from "@/lib/deviceId";
 import { devLog } from "@/lib/devMode";
+import { startMurmur, stopMurmur, setMurmurVolume, murmurParams } from "@/lib/murmurAudio";
+import { setMurmurScreenPos } from "@/lib/murmurOverlayStore";
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 
@@ -75,21 +77,6 @@ function makeGlowTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(canvas);
 }
 
-const PARTICLE_CHARS = ["소", "원", "☆", "✦", "·", "~", "✿", "♡"];
-
-function makeCharTexture(char: string): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 64; canvas.height = 64;
-  const ctx = canvas.getContext("2d")!;
-  ctx.filter = "blur(1.5px)";
-  ctx.fillStyle = "rgba(255, 240, 180, 0.9)";
-  ctx.font = "bold 24px sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(char, 32, 32);
-  return new THREE.CanvasTexture(canvas);
-}
-
 // ── 2단계 글로우 스프라이트 ────────────────────────────────────────────────────
 
 function FloorGlow({ pos, glowScale, pulseAmp, pulseSpeed }: {
@@ -121,52 +108,75 @@ function FloorGlow({ pos, glowScale, pulseAmp, pulseSpeed }: {
   );
 }
 
-// ── 웅얼거리는 글자 조각들 ────────────────────────────────────────────────────
+// ── 빛나는 수염 화면 좌표 → HTML 오버레이 스토어에 전달 ───────────────────────
 
-function FloorParticles({ pos }: { pos: THREE.Vector3 }) {
-  const textures = useMemo(() => PARTICLE_CHARS.map(makeCharTexture), []);
-  useEffect(() => () => textures.forEach(t => t.dispose()), [textures]);
+function GlowScreenPosReporter({ worldPos }: { worldPos: THREE.Vector3 }) {
+  const { camera, size } = useThree();
+  useEffect(() => () => setMurmurScreenPos(null), []);
+  useFrame(() => {
+    const v = worldPos.clone().project(camera);
+    if (v.z > 1) { setMurmurScreenPos(null); return; }
+    const x = ((v.x + 1) / 2) * size.width;
+    const y = ((1 - v.y) / 2) * size.height;
+    if (x < -60 || x > size.width + 60 || y < -60 || y > size.height + 60) {
+      setMurmurScreenPos(null); return;
+    }
+    setMurmurScreenPos({ x, y });
+  });
+  return null;
+}
 
-  const spriteRefs = useRef<Array<THREE.Sprite | null>>([]);
-  const particles  = useMemo(
-    () => PARTICLE_CHARS.map((_, i) => ({
-      phase: (i / PARTICLE_CHARS.length) * Math.PI * 2,
-      rx:    (Math.random() - 0.5) * 0.3,
-      rz:    (Math.random() - 0.5) * 0.3,
-    })),
-    [],
-  );
+// ── 웅얼거림 스케줄러 (mount시 2.9s 후 시작, unmount시 즉시 멈춤) ─────────────
 
-  useFrame(({ clock }) => {
-    const t = clock.getElapsedTime();
-    particles.forEach((p, i) => {
-      const sp = spriteRefs.current[i];
-      if (!sp) return;
-      const cycle = ((t * 0.35 + p.phase / (Math.PI * 2)) % 1 + 1) % 1;
-      sp.position.set(pos.x + p.rx, pos.y + 0.06 + cycle * 0.28, pos.z + p.rz);
-      const opacity = cycle < 0.2
-        ? (cycle / 0.2) * 0.5
-        : cycle > 0.75
-          ? ((1 - cycle) / 0.25) * 0.5
-          : 0.5;
-      (sp.material as THREE.SpriteMaterial).opacity = opacity;
-    });
+function MurmurScheduler({ strandPos }: { strandPos: THREE.Vector3 }) {
+  const {
+    freqMin, freqMax, noteDurMs, noteRateHz,
+    attackMs, releaseMs, pitchBendUp, noteDrift,
+    phraseMin, phraseMax, pauseMin, pauseMax,
+  } = useControls("웅얼거림", {
+    freqMin:      { value: 500,  min: 200, max: 1200, step: 10,   label: "음역 최저 Hz" },
+    freqMax:      { value: 800,  min: 300, max: 1600, step: 10,   label: "음역 최고 Hz" },
+    noteDurMs:    { value: 75,   min: 40,  max: 200,  step: 5,    label: "음 길이 ms" },
+    noteRateHz:   { value: 8,    min: 3,   max: 16,   step: 0.5,  label: "초당 음 개수" },
+    attackMs:     { value: 7,    min: 1,   max: 30,   step: 1,    label: "페이드인 ms" },
+    releaseMs:    { value: 40,   min: 10,  max: 100,  step: 5,    label: "페이드아웃 ms" },
+    pitchBendUp:  { value: 1.5,  min: 0,   max: 4,    step: 0.25, label: "음 안 위로 휨 (반음)" },
+    noteDrift:    { value: 2.0,  min: 0,   max: 6,    step: 0.25, label: "음간 변화 폭 (반음)" },
+    phraseMin:    { value: 4,    min: 2,   max: 12,   step: 1,    label: "구절 최소 음절" },
+    phraseMax:    { value: 9,    min: 3,   max: 18,   step: 1,    label: "구절 최대 음절" },
+    pauseMin:     { value: 0.20, min: 0.05, max: 1.0, step: 0.05, label: "쉬기 최소 s" },
+    pauseMax:     { value: 0.50, min: 0.1,  max: 2.0, step: 0.05, label: "쉬기 최대 s" },
   });
 
-  return (
-    <>
-      {particles.map((_, i) => (
-        <sprite
-          key={i}
-          ref={el => { spriteRefs.current[i] = el; }}
-          scale={[0.09, 0.09, 0.09]}
-          position={pos.toArray()}
-        >
-          <spriteMaterial map={textures[i]} transparent depthWrite={false} opacity={0} />
-        </sprite>
-      ))}
-    </>
-  );
+  useEffect(() => {
+    murmurParams.freqMin            = freqMin;
+    murmurParams.freqMax            = freqMax;
+    murmurParams.noteDurMs          = noteDurMs;
+    murmurParams.noteRateHz         = noteRateHz;
+    murmurParams.attackMs           = attackMs;
+    murmurParams.releaseMs          = releaseMs;
+    murmurParams.pitchBendUp        = pitchBendUp;
+    murmurParams.noteDriftSemitones = noteDrift;
+    murmurParams.phraseNotesMin     = phraseMin;
+    murmurParams.phraseNotesMax     = phraseMax;
+    murmurParams.pauseMin           = pauseMin;
+    murmurParams.pauseMax           = pauseMax;
+  }, [freqMin, freqMax, noteDurMs, noteRateHz, attackMs, releaseMs,
+      pitchBendUp, noteDrift, phraseMin, phraseMax, pauseMin, pauseMax]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => startMurmur(), 2900);
+    return () => { clearTimeout(timer); stopMurmur(); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useFrame(({ camera }) => {
+    const dist = camera.position.distanceTo(strandPos);
+    const vol  = Math.max(0.08, Math.min(0.28, 0.20 / Math.max(1, dist * 0.35)));
+    setMurmurVolume(vol);
+  });
+
+  return null;
 }
 
 // ── 화면 좌표 클릭 판정 ───────────────────────────────────────────────────────
@@ -911,7 +921,7 @@ export function BeardFloor() {
         );
       })}
 
-      {/* floor 단계 + 매칭된 소원 있을 때 글로우 · 파티클 */}
+      {/* floor 단계 + 매칭된 소원 있을 때 글로우 · 파티클 · 웅얼거림 */}
       {phase === "floor" && selectedDatum && !noMatchAvailable && (
         <>
           <FloorGlow
@@ -920,7 +930,8 @@ export function BeardFloor() {
             pulseAmp={glowPulseAmp}
             pulseSpeed={glowPulseSpeed}
           />
-          <FloorParticles pos={glowPos} />
+          <GlowScreenPosReporter worldPos={glowPos} />
+          <MurmurScheduler strandPos={selectedWorldPos} />
           <pointLight
             position={[selectedWorldPos.x, selectedWorldPos.y + 1.8, selectedWorldPos.z]}
             intensity={spotIntensity}
