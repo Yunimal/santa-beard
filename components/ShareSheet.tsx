@@ -68,13 +68,10 @@ export function ShareSheet({ wishId, onClose }: ShareSheetProps) {
   const [hasNativeShare, setHasNativeShare] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const shareUrl = wishId
-    ? `${typeof window !== "undefined" ? window.location.origin : ""}/?s=${wishId}`
-    : "";
+  const siteOrigin = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
-  const cardImageUrl = wishId
-    ? `${typeof window !== "undefined" ? window.location.origin : ""}/api/card?n=${wishId}`
-    : "";
+  const shareUrl = wishId ? `${siteOrigin}/?s=${wishId}` : "";
+  const cardImageUrl = wishId ? `${siteOrigin}/api/card?n=${wishId}` : "";
 
   useEffect(() => {
     const t = setTimeout(() => setSlideIn(true), 10);
@@ -124,6 +121,7 @@ export function ShareSheet({ wishId, onClose }: ShareSheetProps) {
 
   const handleKakao = useCallback(() => {
     if (!window.Kakao?.Share || !wishId) return;
+    console.log("[ShareSheet] 카카오 공유", { shareUrl, cardImageUrl });
     window.Kakao.Share.sendDefault({
       objectType: "feed",
       content: {
