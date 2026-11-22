@@ -319,6 +319,9 @@ function CameraController({
   floorCamY,
   floorCamZ,
   floorTargetY,
+  beardZoomZ,
+  beardZoomCamY,
+  beardZoomTargetY,
   cameraCmd,
 }: {
   santaY: number;
@@ -331,6 +334,9 @@ function CameraController({
   floorCamY: number;
   floorCamZ: number;
   floorTargetY: number;
+  beardZoomZ: number;
+  beardZoomCamY: number;
+  beardZoomTargetY: number;
   cameraCmd: React.MutableRefObject<"floor" | "santa" | null>;
 }) {
   const { camera, controls, size } = useThree();
@@ -344,7 +350,8 @@ function CameraController({
     fromTarget:  new THREE.Vector3(),
     toPos:       new THREE.Vector3(),
     toTarget:    new THREE.Vector3(),
-    dest:        "floor" as "floor" | "santa",
+    dest:        "floor" as "floor" | "santa" | "beard",
+    duration:    1.5,
   });
 
   const nudgeRef = useRef({
@@ -383,7 +390,7 @@ function CameraController({
     const prevPhase = prevPhaseRef.current;
     prevPhaseRef.current = phase;
 
-    const goToSanta = () => {
+    const goToSanta = (duration = 1.5) => {
       clearFloorLimits(orb);
       nudgeRef.current.active = false;
       const tr = transRef.current;
@@ -398,6 +405,7 @@ function CameraController({
       tr.toPos.set(0, camY, camZ);
       tr.toTarget.set(0, targetY, 0);
       tr.t = 0;
+      tr.duration = duration;
       tr.dest = "santa";
       tr.active = true;
       orb.enabled = false;
@@ -410,10 +418,28 @@ function CameraController({
       tr.toPos.set(floorCamX, floorCamY, floorCamZ);
       tr.toTarget.set(0, floorTargetY, 0);
       tr.t = 0;
+      tr.duration = 1.5;
       tr.dest = "floor";
       tr.active = true;
       nudgeRef.current.active = false;
       orb.enabled = false;
+    } else if (phase === "sent") {
+      // 소원 보낸 직후: 수염 쪽으로 1초 줌인
+      clearFloorLimits(orb);
+      nudgeRef.current.active = false;
+      const tr = transRef.current;
+      tr.fromPos.copy(camera.position);
+      tr.fromTarget.copy(orb.target);
+      tr.toPos.set(0, beardZoomCamY, beardZoomZ);
+      tr.toTarget.set(0, beardZoomTargetY, 0);
+      tr.t = 0;
+      tr.duration = 1.0;
+      tr.dest = "beard";
+      tr.active = true;
+      orb.enabled = false;
+    } else if (prevPhase === "sent") {
+      // 수염 뽑힌 뒤: 원래 산타 거리로 복귀
+      goToSanta(1.0);
     } else if (phase === "replied") {
       goToSanta();
     } else if (phase === "sending_reply" || phase === "strand_lit") {
@@ -467,7 +493,7 @@ function CameraController({
     // 전환 중 애니메이션
     const tr = transRef.current;
     if (tr.active) {
-      tr.t = Math.min(1, tr.t + delta / 1.5);
+      tr.t = Math.min(1, tr.t + delta / tr.duration);
       const e = easeInOut(tr.t);
       camera.position.lerpVectors(tr.fromPos, tr.toPos, e);
       orb.target.lerpVectors(tr.fromTarget, tr.toTarget, e);
@@ -487,7 +513,7 @@ function CameraController({
             nr.active = true;
           }
         }
-        // "santa" dest: floor limits 없음, orbit 자유롭게
+        // "santa" / "beard" dest: floor limits 없음, orbit 자유롭게
       }
       return;
     }
@@ -740,6 +766,12 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     floorTargetY: { value: -2.0, min: -4, max: 0,  step: 0.1, label: "목표 Y" },
   });
 
+  const { beardZoomZ, beardZoomCamY, beardZoomTargetY } = useControls("수염 줌인", {
+    beardZoomZ:       { value: 2.2, min: 0.5, max: 6, step: 0.1, label: "거리 (Z)" },
+    beardZoomCamY:    { value: 3.6, min: 0,   max: 8, step: 0.1, label: "카메라 높이 (Y)" },
+    beardZoomTargetY: { value: 3.1, min: 0,   max: 8, step: 0.1, label: "목표 높이 (Y)" },
+  });
+
   return (
     <div style={{ width: "100vw", height: "100vh", background: "#fffbea", touchAction: "none", overflow: "hidden" }}>
       <DevPanel expression={expression} onSelect={setExpression} />
@@ -782,6 +814,9 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
           floorCamY={floorCamY}
           floorCamZ={floorCamZ}
           floorTargetY={floorTargetY}
+          beardZoomZ={beardZoomZ}
+          beardZoomCamY={beardZoomCamY}
+          beardZoomTargetY={beardZoomTargetY}
           cameraCmd={cameraCmd}
         />
         <HudStrand />

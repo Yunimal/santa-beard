@@ -81,7 +81,7 @@ function CardContent() {
     >
       <div
         style={{
-          background: "rgba(253, 248, 239, 0.85)",
+          background: "rgba(250, 245, 235, 0.7)",
           backdropFilter: "blur(12px)",
           WebkitBackdropFilter: "blur(12px)",
           padding: "18px 32px 14px",

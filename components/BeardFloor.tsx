@@ -368,17 +368,17 @@ export function BeardFloor() {
   }), []);
 
   const redMat = useMemo(() => new THREE.MeshPhysicalMaterial({
-    color: "#c4545a", roughness: 0.55, metalness: 0,
+    color: "#D40004", roughness: 0.55, metalness: 0,
     clearcoat: 0.3, clearcoatRoughness: 0.4,
-    emissive: new THREE.Color("#8b3035"),
-    emissiveIntensity: 0.2,
+    emissive: new THREE.Color("#8b0002"),
+    emissiveIntensity: 0.3,
   }), []);
 
   const greenMat = useMemo(() => new THREE.MeshPhysicalMaterial({
-    color: "#6f9a72", roughness: 0.55, metalness: 0,
+    color: "#1D9641", roughness: 0.55, metalness: 0,
     clearcoat: 0.3, clearcoatRoughness: 0.4,
-    emissive: new THREE.Color("#4a7050"),
-    emissiveIntensity: 0.2,
+    emissive: new THREE.Color("#0e5c25"),
+    emissiveIntensity: 0.3,
   }), []);
 
   const selectedMat = useMemo(() => {
@@ -417,8 +417,8 @@ export function BeardFloor() {
     const mat = new THREE.MeshPhysicalMaterial({
       roughness: 0.5, metalness: 0,
       clearcoat: 0.5, clearcoatRoughness: 0.3,
-      color: "#c4545a",
-      emissive: new THREE.Color("#c4545a"),
+      color: "#D40004",
+      emissive: new THREE.Color("#D40004"),
       emissiveIntensity: 3.5,
       toneMapped: false,
     });
@@ -430,11 +430,14 @@ export function BeardFloor() {
   const candyRef = useRef<{ mode: CandyMode; flashProg: number }>({ mode: "off", flashProg: 0 });
 
   // ── floor/revisit 단계에서 나머지 수염 어둡게 ─────────────────────────────────────
+  // redMat/greenMat 색은 다른 로직에 의해 덮어써질 수 있으므로 항상 명시적으로 유지
   useEffect(() => {
     const dimC = (phase === "floor" || phase === "revisit") ? dimColorFloor : "#f4efe6";
     normalMat.color.set(dimC);
     dimMat.color.set(dimC);
-  }, [phase, normalMat, dimMat, dimColorFloor]);
+    redMat.color.set("#D40004");
+    greenMat.color.set("#1D9641");
+  }, [phase, normalMat, dimMat, dimColorFloor, redMat, greenMat]);
 
   // ── 서버 데이터 → FloorStrand 배열 변환 (장식용 패딩 포함) ─────────────────
   const hillWidth = floorSpread * floorSpread * 0.89;
@@ -624,7 +627,7 @@ export function BeardFloor() {
   useEffect(() => {
     if (phase !== "strand_lit") return;
     const { replyColor } = useGameStore.getState();
-    const col = replyColor === "green" ? "#6f9a72" : "#c4545a";
+    const col = replyColor === "green" ? "#1D9641" : "#D40004";
     candyData.mat.color.set(col);
     candyData.mat.emissive.set(col);
     candyRef.current = { mode: "flash", flashProg: 0 };

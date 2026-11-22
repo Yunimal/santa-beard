@@ -213,7 +213,7 @@ export function WishReadOverlay() {
           borderRadius: 12,
           boxShadow:
             "0 10px 40px rgba(0,0,0,0.11), 0 2px 8px rgba(0,0,0,0.07), 0 0 0 1px rgba(180,150,100,0.08)",
-          padding: "28px 26px 24px",
+          padding: isReplying ? "20px 24px 14px" : "28px 26px 24px",
           pointerEvents: "auto",
           animation: getAnimation(),
           opacity: animState === "entering" ? 0 : 1,
@@ -255,7 +255,7 @@ export function WishReadOverlay() {
             style={{
               fontSize: 14,
               color: "#7a5c3f",
-              margin: "0 0 20px",
+              margin: isReplying ? "0 0 8px" : "0 0 20px",
               lineHeight: 1.6,
               textAlign: "center",
               fontFamily: "inherit",
@@ -288,7 +288,7 @@ export function WishReadOverlay() {
 
           {/* 답장 입력칸 (replying phase, 편지가 떠 있을 때만) */}
           {phase === "replying" && animState === "floating" && (
-            <div style={{ marginBottom: 6 }}>
+            <div style={{ marginBottom: 0 }}>
               <input
                 ref={inputRef}
                 type="text"
