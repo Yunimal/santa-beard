@@ -3,9 +3,21 @@ import { useState, useEffect } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { getDeviceId, markReplyRead } from "@/lib/deviceId";
 import { PaperLines } from "./LetterOverlay";
-import { ShareSheet } from "./ShareSheet";
 import { SaveWishButton } from "./SaveWishButton";
+import { ReplyShareSheet } from "./ReplyShareSheet";
 import { getOwnerTokenForWish } from "@/lib/deviceId";
+import { useKakaoSdk } from "@/lib/useKakaoSdk";
+import { generateLetterImage } from "@/lib/generateLetterImage";
+import { UI_FONT } from "@/lib/fonts";
+
+function canShareFile(blob: Blob): boolean {
+  if (typeof navigator === "undefined" || typeof navigator.canShare !== "function") return false;
+  try {
+    return navigator.canShare({ files: [new File([blob], "t.png", { type: "image/png" })] });
+  } catch {
+    return false;
+  }
+}
 
 type ReplyReportFlow = null | "selecting" | "submitting";
 
@@ -56,15 +68,27 @@ export function ReplyLetterOverlay() {
   const restartFromWriting = useGameStore((s) => s.restartFromWriting);
   const markReplyReadInStore = useGameStore((s) => s.markReplyReadInStore);
 
+  const kakaoReady = useKakaoSdk();
+  const [canFileShare, setCanFileShare] = useState(false);
+
   const [page, setPage]           = useState(0);
   const [doneReading, setDoneReading] = useState(false);
   const [toast, setToast]         = useState<string | null>(null);
   const [visible, setVisible]     = useState(false);
-  const [shareOpen, setShareOpen] = useState(false);
+
+  const [imageLoading, setImageLoading] = useState(false);
+  const [shareBlob, setShareBlob] = useState<Blob | null>(null);
+  const [shareSheetOpen, setShareSheetOpen] = useState(false);
 
   const [reportedReplyIds, setReportedReplyIds] = useState<number[]>([]);
   const [replyReportFlow, setReplyReportFlow] = useState<ReplyReportFlow>(null);
   const [selectedReportReason, setSelectedReportReason] = useState("");
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("canShare" in navigator)) return;
+    const f = new File([], "t.png", { type: "image/png" });
+    setCanFileShare(!!navigator.canShare({ files: [f] }));
+  }, []);
 
   useEffect(() => {
     if (!readingMyWish) {
@@ -73,6 +97,8 @@ export function ReplyLetterOverlay() {
     }
     setPage(0);
     setDoneReading(false);
+    setShareBlob(null);
+    setShareSheetOpen(false);
     setReportedReplyIds([]);
     setReplyReportFlow(null);
     setSelectedReportReason("");
@@ -105,6 +131,58 @@ export function ReplyLetterOverlay() {
     } else {
       setPage((p) => p + 1);
     }
+  };
+
+  const getImageBlob = async (): Promise<Blob | null> => {
+    if (!readingMyWish || !currentReply) return null;
+    setImageLoading(true);
+    try {
+      return await generateLetterImage({ wishText: readingMyWish.text, replyText: currentReply.text });
+    } catch {
+      setToast("이미지 생성에 실패했어요");
+      return null;
+    } finally {
+      setImageLoading(false);
+    }
+  };
+
+  const downloadBlob = (blob: Blob) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "santa-reply.png";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleSaveImage = async () => {
+    const blob = await getImageBlob();
+    if (!blob) return;
+    if (canShareFile(blob)) {
+      try {
+        await navigator.share({
+          title: "산타 수염 뽑기",
+          files: [new File([blob], "santa-reply.png", { type: "image/png" })],
+        });
+        return;
+      } catch {
+        // user cancelled → fall through to download
+      }
+    }
+    downloadBlob(blob);
+  };
+
+  const handleShare = async () => {
+    const blob = await getImageBlob();
+    if (!blob) return;
+    if (kakaoReady || canFileShare) {
+      setShareBlob(blob);
+      setShareSheetOpen(true);
+      return;
+    }
+    downloadBlob(blob);
   };
 
   const handleClose = () => {
@@ -474,12 +552,30 @@ export function ReplyLetterOverlay() {
                 </button>
               </div>
 
-              <SaveWishButton
-                wishId={readingMyWish.id}
-                ownerToken={getOwnerTokenForWish(readingMyWish.id)}
-              />
               <button
-                onClick={() => setShareOpen(true)}
+                onClick={handleSaveImage}
+                disabled={imageLoading}
+                style={{
+                  width: "100%",
+                  padding: "11px 0",
+                  borderRadius: 20,
+                  border: "none",
+                  background: "#FEE500",
+                  color: "#3A1D1D",
+                  fontSize: 14,
+                  fontWeight: 700,
+                  fontFamily: UI_FONT,
+                  cursor: imageLoading ? "default" : "pointer",
+                  touchAction: "manipulation",
+                  marginBottom: 2,
+                  opacity: imageLoading ? 0.6 : 1,
+                }}
+              >
+                {imageLoading ? "생성 중..." : "편지 사진 저장"}
+              </button>
+              <button
+                onClick={handleShare}
+                disabled={imageLoading}
                 style={{
                   width: "100%",
                   padding: "11px 0",
@@ -488,16 +584,13 @@ export function ReplyLetterOverlay() {
                   background: "transparent",
                   color: "#7a5c3f",
                   fontSize: 14,
-                  fontFamily: "var(--font-geist-sans), sans-serif",
-                  cursor: "pointer",
+                  fontFamily: UI_FONT,
+                  cursor: imageLoading ? "default" : "pointer",
                   touchAction: "manipulation",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 4,
+                  opacity: imageLoading ? 0.6 : 1,
                 }}
               >
-                산타 찾기
+                공유하기
               </button>
             </>
           )}
@@ -505,10 +598,10 @@ export function ReplyLetterOverlay() {
       </div>
 
       {toast && <Toast message={toast} />}
-      {shareOpen && (
-        <ShareSheet
-          wishId={readingMyWish?.id ?? null}
-          onClose={() => setShareOpen(false)}
+      {shareSheetOpen && shareBlob && (
+        <ReplyShareSheet
+          imageBlob={shareBlob}
+          onClose={() => { setShareSheetOpen(false); setShareBlob(null); }}
         />
       )}
     </div>

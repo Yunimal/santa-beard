@@ -8,6 +8,7 @@ declare global {
       isInitialized: () => boolean;
       Share: {
         sendDefault: (params: Record<string, unknown>) => void;
+        uploadImage: (params: { file: (Blob | File)[] }) => Promise<{ infos: { original: { url: string } } }>;
       };
     };
   }
