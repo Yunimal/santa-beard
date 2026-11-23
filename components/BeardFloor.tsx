@@ -14,7 +14,7 @@ import { overlayStore } from "@/stores/overlayStore";
 import { getDeviceId } from "@/lib/deviceId";
 import { devLog } from "@/lib/devMode";
 import { startMurmur, stopMurmur, setMurmurVolume, murmurParams } from "@/lib/murmurAudio";
-import { setMurmurScreenPos } from "@/lib/murmurOverlayStore";
+import { setMurmurScreenPos, startMurmurEnvelope } from "@/lib/murmurOverlayStore";
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 
@@ -128,13 +128,16 @@ function GlowScreenPosReporter({ worldPos }: { worldPos: THREE.Vector3 }) {
   return null;
 }
 
-// ── 웅얼거림 스케줄러 (mount시 2.9s 후 시작, unmount시 즉시 멈춤) ─────────────
+// ── 웅얼거림 스케줄러 (카메라 전환 중 시작, unmount시 페이드아웃) ─────────────────
+
+const TRANS_DURATION_MS = 1500; // HomeClient 카메라 전환 시간 (ms)
 
 function MurmurScheduler({ strandPos }: { strandPos: THREE.Vector3 }) {
   const {
     freqMin, freqMax, noteDurMs, noteRateHz,
     attackMs, releaseMs, pitchBendUp, noteDrift,
     phraseMin, phraseMax, pauseMin, pauseMax, volume,
+    transStartPct, fadeInMs, fadeOutMs,
   } = useControls("웅얼거림", {
     freqMin:      { value: 550,  min: 200,  max: 1200, step: 10,   label: "음역 최저 Hz" },
     freqMax:      { value: 780,  min: 300,  max: 1600, step: 10,   label: "음역 최고 Hz" },
@@ -149,6 +152,9 @@ function MurmurScheduler({ strandPos }: { strandPos: THREE.Vector3 }) {
     pauseMin:     { value: 0.20, min: 0.05, max: 1.0,  step: 0.05, label: "쉬기 최소 s" },
     pauseMax:     { value: 0.80, min: 0.1,  max: 2.0,  step: 0.05, label: "쉬기 최대 s" },
     volume:       { value: 0.12, min: 0.01, max: 0.40, step: 0.01, label: "볼륨" },
+    transStartPct: { value: 40,   min: 0,    max: 100,  step: 5,    label: "시작 지점 (전환 %)" },
+    fadeInMs:      { value: 2500, min: 200,  max: 5000, step: 100,  label: "페이드인 시간 ms" },
+    fadeOutMs:     { value: 500,  min: 50,   max: 2000, step: 50,   label: "페이드아웃 시간 ms" },
   });
 
   useEffect(() => {
@@ -167,9 +173,23 @@ function MurmurScheduler({ strandPos }: { strandPos: THREE.Vector3 }) {
   }, [freqMin, freqMax, noteDurMs, noteRateHz, attackMs, releaseMs,
       pitchBendUp, noteDrift, phraseMin, phraseMax, pauseMin, pauseMax]);
 
+  // 타이밍 값을 ref에 동기화 — setTimeout 콜백에서 최신값 읽기
+  const timingRef = useRef({ transStartPct, fadeInMs, fadeOutMs });
   useEffect(() => {
-    const timer = setTimeout(() => startMurmur(), 2900);
-    return () => { clearTimeout(timer); stopMurmur(); };
+    timingRef.current = { transStartPct, fadeInMs, fadeOutMs };
+  }, [transStartPct, fadeInMs, fadeOutMs]);
+
+  useEffect(() => {
+    const delay = TRANS_DURATION_MS * timingRef.current.transStartPct / 100;
+    const timer = setTimeout(() => {
+      const { fadeInMs: fi } = timingRef.current;
+      startMurmur(fi);
+      startMurmurEnvelope(fi);
+    }, delay);
+    return () => {
+      clearTimeout(timer);
+      stopMurmur(timingRef.current.fadeOutMs);
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

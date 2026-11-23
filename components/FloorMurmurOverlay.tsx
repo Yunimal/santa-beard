@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { useControls } from "leva";
-import { getMurmurScreenPos } from "@/lib/murmurOverlayStore";
+import { getMurmurScreenPos, getMurmurEnvelope } from "@/lib/murmurOverlayStore";
 import { onMurmur } from "@/lib/murmurAudio";
 import { PARTICLE_POOL } from "@/lib/murmurParticleConfig";
 
@@ -31,6 +31,9 @@ export function FloorMurmurOverlay() {
 
       const pos = getMurmurScreenPos();
       if (!pos || !containerRef.current) return;
+
+      // 엔벨로프: 0 → 1 (fadeInMs 동안). 이 파티클의 최대 불투명도를 고정
+      const envelopeAtSpawn = getMurmurEnvelope();
 
       const { startOffsetPx: sOff, riseDistPx: rise, durationMs: dur, wobblePx: wob }
         = ctrlRef.current;
@@ -83,8 +86,8 @@ export function FloorMurmurOverlay() {
         // 크기 살짝 커지기 (1.0 → 1.25)
         const scale = 1 + eased * 0.25;
 
-        // 처음 70%는 선명, 마지막 30%에서 서서히 사라짐
-        const opacity = p < 0.70 ? 1.0 : (1.0 - p) / 0.30;
+        // 처음 70%는 선명(엔벨로프 적용), 마지막 30%에서 서서히 사라짐
+        const opacity = envelopeAtSpawn * (p < 0.70 ? 1.0 : (1.0 - p) / 0.30);
 
         el.style.left      = `${x}px`;
         el.style.top       = `${y}px`;

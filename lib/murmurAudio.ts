@@ -1,6 +1,8 @@
 // Web Audio API 웅얼거림 엔진
 // 사인파 짧은 음을 이어붙이는 "삐비비빅" 방식 — 귀엽고 둥근 소리
 
+import { devLog } from "@/lib/devMode";
+
 let _ctx: AudioContext | null = null;
 let _masterGain: GainNode | null = null;
 let _compressor: DynamicsCompressorNode | null = null;
@@ -10,6 +12,10 @@ let _stopRequested = false;
 let _scheduledUntil = 0;
 let _schedulerId = 0;
 let _basePitch = 650; // Hz — 현재 구절 기준 음
+
+// 페이드인이 끝나는 AudioContext 시간. 이 시간 이전에는 setMurmurVolume이 gain을 건드리지 않음
+let _fadeInUntilAudioTime = 0;
+let _devLogIntervalId: ReturnType<typeof setInterval> | null = null;
 
 const SEMITONE = Math.pow(2, 1 / 12);
 const LOOKAHEAD = 0.25; // 250ms 앞서 스케줄링
@@ -156,12 +162,12 @@ export function unlockAudio(): void {
   if (ctx.state === "suspended") ctx.resume().catch(() => {});
 }
 
-export function startMurmur(): void {
+export function startMurmur(fadeInMs = 80): void {
   if (_muted) return;
   const ctx = getCtx();
   if (!ctx) return;
   if (ctx.state === "suspended") {
-    ctx.resume().then(() => startMurmur()).catch(() => {});
+    ctx.resume().then(() => startMurmur(fadeInMs)).catch(() => {});
     return;
   }
   if (ctx.state !== "running") return;
@@ -170,28 +176,49 @@ export function startMurmur(): void {
   _schedulerId++;
   const id = _schedulerId;
 
+  const fadeInSec = fadeInMs / 1000;
+  const targetVol = Math.max(_targetVolume, 0.0001); // exponential ramp은 0 불가
+  _fadeInUntilAudioTime = ctx.currentTime + fadeInSec;
+
   const mg = getChain(ctx);
   mg.gain.cancelScheduledValues(ctx.currentTime);
-  mg.gain.setValueAtTime(mg.gain.value, ctx.currentTime);
-  mg.gain.linearRampToValueAtTime(_targetVolume, ctx.currentTime + 0.08);
+  // exponentialRamp은 직전에 anchor가 필요하고, 시작값이 0이면 안 됨
+  mg.gain.setValueAtTime(0.0001, ctx.currentTime);
+  mg.gain.exponentialRampToValueAtTime(targetVol, ctx.currentTime + fadeInSec);
+
+  devLog(`[웅얼거림] 시작: 페이드인 ${fadeInMs}ms, 목표 볼륨 ${targetVol.toFixed(4)}`);
+
+  // 개발 모드: 페이드인 동안 0.5초마다 현재 gain 값 출력
+  if (_devLogIntervalId) clearInterval(_devLogIntervalId);
+  _devLogIntervalId = setInterval(() => {
+    if (!_masterGain) return;
+    devLog(`[웅얼거림] 현재 볼륨: ${_masterGain.gain.value.toFixed(4)}`);
+  }, 500);
+  setTimeout(() => {
+    if (_devLogIntervalId) { clearInterval(_devLogIntervalId); _devLogIntervalId = null; }
+  }, fadeInMs + 500);
 
   _scheduledUntil = Math.max(_scheduledUntil, ctx.currentTime);
   runScheduler(ctx, id);
 }
 
-export function stopMurmur(): void {
+export function stopMurmur(fadeOutMs = 80): void {
   _stopRequested = true;
+  _fadeInUntilAudioTime = 0;
+  if (_devLogIntervalId) { clearInterval(_devLogIntervalId); _devLogIntervalId = null; }
   const ctx = getCtx();
   if (!ctx || !_masterGain) return;
   _masterGain.gain.cancelScheduledValues(ctx.currentTime);
   _masterGain.gain.setValueAtTime(_masterGain.gain.value, ctx.currentTime);
-  _masterGain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.08);
+  _masterGain.gain.linearRampToValueAtTime(0, ctx.currentTime + fadeOutMs / 1000);
 }
 
 export function setMurmurVolume(vol: number): void {
   _targetVolume = vol;
   if (!_masterGain || !_ctx || _stopRequested) return;
   if (_ctx.state !== "running") return;
+  // 페이드인 램프가 진행 중이면 _targetVolume만 갱신하고 gain은 건드리지 않음
+  if (_ctx.currentTime < _fadeInUntilAudioTime) return;
   _masterGain.gain.cancelScheduledValues(_ctx.currentTime);
   _masterGain.gain.setValueAtTime(_masterGain.gain.value, _ctx.currentTime);
   _masterGain.gain.linearRampToValueAtTime(vol, _ctx.currentTime + 0.12);
