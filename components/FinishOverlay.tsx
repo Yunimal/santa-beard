@@ -198,7 +198,7 @@ export function FinishOverlay() {
             <div style={{ fontSize: 15, color: "#5a3e2b", lineHeight: 1.5 }}>
               산타의{" "}
               <span style={{ fontSize: 20, color: "#3d2b1f", fontWeight: 400, fontFamily: "inherit" }}>
-                {pullNumber.toLocaleString()}
+                {(wishId ?? pullNumber).toLocaleString()}
               </span>
               번째 수염
             </div>
@@ -216,17 +216,6 @@ export function FinishOverlay() {
           >
             당신의 소원은 지금 바닥 어딘가에서
             <br />누군가를 기다리고 있어요.
-          </p>
-          <p
-            style={{
-              fontSize: 11,
-              color: "#b09070",
-              textAlign: "center",
-              margin: 0,
-              fontFamily: "var(--font-geist-sans), sans-serif",
-            }}
-          >
-            같은 브라우저로 다시 오면 내 수염을 바로 찾을 수 있어요
           </p>
         </div>
       </div>
@@ -269,45 +258,6 @@ export function FinishOverlay() {
         {/* 2. 내 수염 카톡에 저장 (카카오 없으면 숨김) */}
         <SaveWishButton wishId={wishId} ownerToken={ownerToken} />
 
-        {/* 3. 링크 복사 */}
-        <button
-          onClick={async () => {
-            if (!ownerToken) { setToast("소원 정보를 불러오는 중이에요"); return; }
-            const origin = process.env.NEXT_PUBLIC_SITE_URL ?? window.location.origin;
-            const link = `${origin}/?w=${ownerToken}`;
-            try {
-              await navigator.clipboard.writeText(link);
-              setToast("링크가 복사됐어요");
-            } catch {
-              setToast("링크 복사에 실패했어요");
-            }
-          }}
-          style={{
-            width: "100%",
-            padding: "12px 0",
-            borderRadius: 20,
-            border: "1.5px solid rgba(165,140,100,0.4)",
-            background: "transparent",
-            color: "#7a5c3f",
-            fontSize: 14,
-            fontFamily: "var(--font-geist-sans), sans-serif",
-            cursor: "pointer",
-            touchAction: "manipulation",
-          }}
-        >
-          링크 복사
-        </button>
-        <p
-          style={{
-            margin: "-2px 0 0",
-            textAlign: "center",
-            fontSize: 11,
-            color: "#b09070",
-            fontFamily: "var(--font-geist-sans), sans-serif",
-          }}
-        >
-          다른 브라우저에서도 내 수염을 찾을 수 있어요
-        </p>
       </div>
 
       {/* 4. 소원을 또 빌기 */}

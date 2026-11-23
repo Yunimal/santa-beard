@@ -37,6 +37,10 @@ export function WishReadOverlay() {
   const dismissFiredRef = useRef(false);
   const inputRef        = useRef<HTMLInputElement>(null);
 
+  const [vpH, setVpH]       = useState(0);
+  const [vpTop, setVpTop]   = useState(0);
+  const [vpHMax, setVpHMax] = useState(0);
+
   // 마운트 직후 fade-in
   useEffect(() => {
     const t = setTimeout(() => setAnimState("floating"), 60);
@@ -56,6 +60,25 @@ export function WishReadOverlay() {
     return () => clearTimeout(t);
   }, [phase]);
 
+  // 키보드 올라올 때 실제 보이는 영역 추적
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const update = () => {
+      const h   = vv ? vv.height    : window.innerHeight;
+      const top = vv ? vv.offsetTop : 0;
+      setVpH(h);
+      setVpTop(top);
+      setVpHMax(prev => Math.max(prev, h));
+    };
+    update();
+    vv?.addEventListener("resize", update);
+    vv?.addEventListener("scroll", update);
+    return () => {
+      vv?.removeEventListener("resize", update);
+      vv?.removeEventListener("scroll", update);
+    };
+  }, []);
+
   // 답장 crisis 오버레이 (편지 위에 표시)
   if (replyError === "crisis") {
     return <CrisisOverlay onClose={() => { setReplyError(null); advanceToFinish(); }} />;
@@ -65,7 +88,8 @@ export function WishReadOverlay() {
   const isActive = phase === "reading" || phase === "replying" || phase === "sending_reply";
   if (!isActive || animState === "gone") return null;
 
-  const isReplying = phase === "replying";
+  const isReplying    = phase === "replying";
+  const keyboardOpen  = isReplying && vpHMax > 0 && vpH < vpHMax - 100;
 
   const getAnimation = (): string => {
     if (animState === "flying")     return "letterReplyFly 1.1s ease-in forwards";
@@ -197,14 +221,13 @@ export function WishReadOverlay() {
     <div
       style={{
         position: "fixed",
-        top: 0, left: 0, right: 0,
-        height: "100dvh",
+        top: keyboardOpen ? vpTop : 0,
+        left: 0, right: 0,
+        height: keyboardOpen ? `${vpH}px` : "100dvh",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        paddingBottom: isReplying ? "36dvh" : 0,
-        transition: "padding-bottom 0.3s ease",
         zIndex: 410,
         pointerEvents: "none",
       }}
@@ -217,7 +240,9 @@ export function WishReadOverlay() {
           borderRadius: 12,
           boxShadow:
             "0 10px 40px rgba(0,0,0,0.11), 0 2px 8px rgba(0,0,0,0.07), 0 0 0 1px rgba(180,150,100,0.08)",
-          padding: isReplying ? "20px 24px 14px" : "28px 26px 24px",
+          padding: isReplying
+            ? (keyboardOpen ? "10px 24px 14px" : "20px 24px 14px")
+            : "28px 26px 24px",
           pointerEvents: "auto",
           animation: getAnimation(),
           opacity: animState === "entering" ? 0 : 1,
@@ -233,7 +258,7 @@ export function WishReadOverlay() {
             style={{
               fontSize: 11,
               color: "#b09070",
-              marginBottom: 14,
+              marginBottom: keyboardOpen ? 6 : 14,
               fontFamily: "var(--font-geist-sans), sans-serif",
             }}
           >
@@ -246,9 +271,9 @@ export function WishReadOverlay() {
               fontSize: 20,
               color: "#2d1a0e",
               lineHeight: 1.75,
-              margin: "0 0 20px",
+              margin: keyboardOpen ? "0 0 8px" : "0 0 20px",
               fontFamily: "inherit",
-              minHeight: 56,
+              minHeight: keyboardOpen ? 0 : 56,
             }}
           >
             {selectedWish?.text}
@@ -257,7 +282,7 @@ export function WishReadOverlay() {
           {/* 질문 */}
           <p
             style={{
-              fontSize: 14,
+              fontSize: 16,
               color: "#7a5c3f",
               margin: isReplying ? "0 0 8px" : "0 0 20px",
               lineHeight: 1.6,
