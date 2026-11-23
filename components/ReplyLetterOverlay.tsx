@@ -5,6 +5,7 @@ import { getDeviceId, markReplyRead } from "@/lib/deviceId";
 import { PaperLines } from "./LetterOverlay";
 import { SaveWishButton } from "./SaveWishButton";
 import { ReplyShareSheet } from "./ReplyShareSheet";
+import { playTick } from "@/lib/sfxAudio";
 import { getOwnerTokenForWish } from "@/lib/deviceId";
 import { useKakaoSdk } from "@/lib/useKakaoSdk";
 import { generateLetterImage } from "@/lib/generateLetterImage";
@@ -420,6 +421,7 @@ export function ReplyLetterOverlay() {
                       {page + 1} / {visibleReplies.length}
                     </span>
                     <button
+                      onPointerDown={() => playTick()}
                       onClick={handleNext}
                       style={{
                         padding: "9px 22px",
@@ -481,6 +483,7 @@ export function ReplyLetterOverlay() {
                 style={{ marginBottom: 0 }}
               />
               <button
+                onPointerDown={() => playTick()}
                 onClick={handleClose}
                 style={{
                   width: "100%",
@@ -516,6 +519,7 @@ export function ReplyLetterOverlay() {
 
               <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
                 <button
+                  onPointerDown={() => playTick()}
                   onClick={handleYes}
                   style={{
                     flex: 1,
@@ -534,6 +538,7 @@ export function ReplyLetterOverlay() {
                   예
                 </button>
                 <button
+                  onPointerDown={() => playTick()}
                   onClick={handleClose}
                   style={{
                     flex: 1,
@@ -553,6 +558,7 @@ export function ReplyLetterOverlay() {
               </div>
 
               <button
+                onPointerDown={() => playTick()}
                 onClick={handleSaveImage}
                 disabled={imageLoading}
                 style={{
@@ -574,6 +580,7 @@ export function ReplyLetterOverlay() {
                 {imageLoading ? "생성 중..." : "편지 사진 저장"}
               </button>
               <button
+                onPointerDown={() => playTick()}
                 onClick={handleShare}
                 disabled={imageLoading}
                 style={{

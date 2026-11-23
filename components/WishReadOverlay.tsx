@@ -5,6 +5,7 @@ import { getDeviceId } from "@/lib/deviceId";
 import { devHeaders } from "@/lib/devMode";
 import { PaperLines } from "./LetterOverlay";
 import { CrisisOverlay } from "./CrisisOverlay";
+import { playTick } from "@/lib/sfxAudio";
 
 type AnimState = "entering" | "floating" | "flying" | "returning" | "dismissing" | "gone";
 type ReplyError = "full" | "retry" | "abusive" | "crisis" | "daily_limit" | null;
@@ -368,6 +369,7 @@ export function WishReadOverlay() {
                   {MAX_REPLY - replyText.length}자 남음
                 </span>
                 <button
+                  onPointerDown={() => playTick()}
                   onClick={handleSendReply}
                   disabled={!replyText.trim() || replyError === "full" || replyError === "daily_limit"}
                   style={{
@@ -492,6 +494,7 @@ export function WishReadOverlay() {
                 <>
                   <div style={{ display: "flex", gap: 10 }}>
                     <button
+                      onPointerDown={() => playTick()}
                       onClick={startReplying}
                       style={{
                         flex: 1,
@@ -510,6 +513,7 @@ export function WishReadOverlay() {
                       답장 보내기
                     </button>
                     <button
+                      onPointerDown={() => playTick()}
                       onClick={handleDismiss}
                       style={{
                         flex: 1,

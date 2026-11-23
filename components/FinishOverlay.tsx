@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { PaperLines } from "./LetterOverlay";
 import { ShareSheet } from "./ShareSheet";
+import { playTick } from "@/lib/sfxAudio";
 import { SaveWishButton } from "./SaveWishButton";
 import { LETTER_FONT, UI_FONT } from "@/lib/fonts";
 
@@ -233,6 +234,7 @@ export function FinishOverlay() {
       >
         {/* 1. 수염 공범 만들기 */}
         <button
+          onPointerDown={() => playTick()}
           onClick={() => setShareOpen(true)}
           style={{
             width: "100%",
@@ -263,6 +265,7 @@ export function FinishOverlay() {
 
       {/* 4. 소원을 또 빌기 */}
       <button
+        onPointerDown={() => playTick()}
         onClick={restartFromWriting}
         style={{
           marginTop: 10,

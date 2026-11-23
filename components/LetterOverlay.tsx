@@ -2,8 +2,9 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { getDeviceId, saveMyWish, saveMyWishMapping } from "@/lib/deviceId";
-import { devHeaders } from "@/lib/devMode";
+import { devHeaders, devLog } from "@/lib/devMode";
 import { unlockAudio } from "@/lib/murmurAudio";
+import { playErrorBuzz, playTick } from "@/lib/sfxAudio";
 import { LETTER_FONT, UI_FONT } from "@/lib/fonts";
 
 type AnimState = "entering" | "floating" | "shaking" | "sending" | "gone";
@@ -195,6 +196,7 @@ function WritingContent({
           {remaining}자 남음
         </span>
         <button
+          onPointerDown={() => playTick()}
           onClick={onSend}
           disabled={disabled}
           style={{
@@ -237,7 +239,10 @@ export function LetterOverlay() {
   });
   const [apiPending, setApiPending] = useState(false);
 
-  const shakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shakeTimerRef      = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 이 LetterOverlay 인스턴스에서 사용자가 직접 시작한 pointerdown이 있었는지 추적.
+  // ghost click / click teleportation이 "보내기"를 누르는 버그를 방지.
+  const hasPointerDownRef  = useRef(false);
 
   // 마운트 직후 fade-in 시작
   useEffect(() => {
@@ -283,10 +288,17 @@ export function LetterOverlay() {
 
   useEffect(() => {
     if (shakeCount === 0) return;
+    devLog("[흔들림] 원인: beardPicking — 소원/입장 편지 있는데 수염 먼저 터치");
     applyShake();
+    playErrorBuzz();
   }, [shakeCount, applyShake]);
 
   const handleSend = async () => {
+    devLog(`[보내기] 호출 — text="${text.slice(0, 20)}${text.length > 20 ? "…" : ""}", empty=${!text.trim()}, apiPending=${apiPending}, hasPointerDown=${hasPointerDownRef.current}`);
+    if (!hasPointerDownRef.current) {
+      devLog("[보내기] 차단 — 이 편지에서 시작된 pointerdown 없음 (고스트 클릭 차단)");
+      return;
+    }
     if (!text.trim() || apiPending) return;
     setApiPending(true);
 
@@ -366,6 +378,7 @@ export function LetterOverlay() {
         pointerEvents: phase === "intro" ? "auto" : "none",
         cursor: phase === "intro" ? "pointer" : "default",
       }}
+      onPointerDown={phase === "intro" ? () => playTick() : undefined}
       onClick={phase === "intro" ? () => { unlockAudio(); advanceToWriting(); } : undefined}
     >
       {/* 편지지 카드 */}
@@ -384,6 +397,7 @@ export function LetterOverlay() {
           transition: animState === "entering" ? "opacity 0.5s" : undefined,
           fontFamily: LETTER_FONT,
         }}
+        onPointerDown={() => { hasPointerDownRef.current = true; }}
         onClick={phase === "intro" ? () => advanceToWriting() : (e) => e.stopPropagation()}
       >
         <PaperLines lineHeight={32} />

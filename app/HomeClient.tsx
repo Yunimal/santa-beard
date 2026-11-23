@@ -2,7 +2,7 @@
 import React, { Suspense, useState, useEffect, useRef, useMemo } from "react";
 import { Canvas, useThree, useFrame } from "@react-three/fiber";
 import { OrbitControls, Environment } from "@react-three/drei";
-import { useControls, button, Leva } from "leva";
+import { useControls, button, folder, Leva } from "leva";
 import * as THREE from "three";
 import { Santa, Expression } from "@/components/Santa";
 import { BeardFloor } from "@/components/BeardFloor";
@@ -27,6 +27,7 @@ import {
 } from "@/lib/deviceId";
 import { isDevMode, setDevKey, clearDevKey, devHeaders, devLog } from "@/lib/devMode";
 import { isMuted, setMuted } from "@/lib/murmurAudio";
+import { playHappyDing, playTick, sfxParams } from "@/lib/sfxAudio";
 
 interface HomeClientProps {
   shareFrom?: number | null;
@@ -183,6 +184,7 @@ function NoMatchOverlay() {
 
   return (
     <div
+      onPointerDown={() => playTick()}
       onClick={advanceToFinish}
       style={{
         position: "fixed",
@@ -558,6 +560,7 @@ function RevisitNoReplyCard() {
       </div>
       <div style={{ display: "flex", gap: 10, width: "100%" }}>
         <button
+          onPointerDown={() => playTick()}
           onClick={restartFromWriting}
           style={{
             flex: 1,
@@ -576,6 +579,7 @@ function RevisitNoReplyCard() {
           예
         </button>
         <button
+          onPointerDown={() => playTick()}
           onClick={() => setDismissed(true)}
           style={{
             flex: 1,
@@ -721,16 +725,20 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     return () => clearTimeout(t);
   }, [phase]);
 
-  // "replied": 인자한 웃음 → 2.5초 뒤 마무리로
+  const dingDelayRef = useRef(0.3);
+
+  // "replied": 인자한 웃음 → 카메라 전환 완료 후 띵 → 2.5초 뒤 마무리로
   useEffect(() => {
     if (phase !== "replied") return;
     setExpression("happy");
-    const t1 = setTimeout(() => setExpression("idle"), 2000);
+    // 카메라 전환 1.5s + 지연 슬라이더 → 띵
+    const t0 = setTimeout(() => playHappyDing(), 1500 + dingDelayRef.current * 1000);
+    const t1 = setTimeout(() => setExpression("idle"), 2500);
     const t2 = setTimeout(() => {
       devLog("마무리로 이동");
       useGameStore.getState().advanceToFinish();
-    }, 2500);
-    return () => { clearTimeout(t1); clearTimeout(t2); };
+    }, 3200);
+    return () => { clearTimeout(t0); clearTimeout(t1); clearTimeout(t2); };
   }, [phase]);
 
   // "finish" (내려놓기로 왔을 때): 산타 살짝 시무룩
@@ -776,6 +784,65 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     beardZoomCamY:    { value: 3.4, min: 0,   max: 8, step: 0.1, label: "카메라 높이 (Y)" },
     beardZoomTargetY: { value: 3.1, min: 0,   max: 8, step: 0.1, label: "목표 높이 (Y)" },
   });
+
+  const {
+    receiptVolume, receiptCount, receiptFreqMin, receiptFreqMax,
+    receiptDuration, receiptWindVol, receiptReverbWet,
+    dingVolume, dingPitch, dingDelay,
+    errorVolume, errorFreq1, errorFreq2,
+    thudVolume, thudFreq,
+    tickVolume, tickFreq,
+  } = useControls("효과음", {
+    "샤라라": folder({
+      receiptVolume:    { value: 0.30,  min: 0,    max: 1.0,   step: 0.01,  label: "볼륨"      },
+      receiptCount:     { value: 40,    min: 5,    max: 80,    step: 1,     label: "반짝이 개수" },
+      receiptFreqMin:   { value: 5000,  min: 1000, max: 8000,  step: 100,   label: "음역 최저 Hz" },
+      receiptFreqMax:   { value: 9200,  min: 2000, max: 15000, step: 100,   label: "음역 최고 Hz" },
+      receiptDuration:  { value: 1.6,   min: 0.01, max: 3.0,   step: 0.01,  label: "지속 시간 (초)" },
+      receiptWindVol:   { value: 0.01,  min: 0,    max: 1.0,   step: 0.005, label: "바람 소리 크기" },
+      receiptReverbWet: { value: 0.30,  min: 0,    max: 1.0,   step: 0.02,  label: "잔향 길이"  },
+    }),
+    dingVolume: { value: 0.18, min: 0,   max: 1.0, step: 0.01,  label: "띵 볼륨"       },
+    dingPitch:  { value: 1.65, min: 0.5, max: 2.0, step: 0.05,  label: "띵 음 높이"    },
+    dingDelay:  { value: 0.3,  min: 0,   max: 2.0, step: 0.05,  label: "띵 지연 시간 (초)" },
+    "뿌뿌": folder({
+      errorVolume: { value: 0.21, min: 0,   max: 1.0, step: 0.01, label: "볼륨"     },
+      errorFreq1:  { value: 250,  min: 100, max: 800, step: 10,   label: "첫째 음 Hz" },
+      errorFreq2:  { value: 250,  min: 100, max: 800, step: 10,   label: "둘째 음 Hz" },
+    }),
+    "툭": folder({
+      thudVolume: { value: 0.22, min: 0,   max: 1.0,  step: 0.01, label: "볼륨"    },
+      thudFreq:   { value: 150,  min: 50,  max: 400,  step: 5,    label: "음 높이 Hz" },
+    }),
+    "띡": folder({
+      tickVolume: { value: 0.15, min: 0,    max: 0.5,  step: 0.005, label: "볼륨"    },
+      tickFreq:   { value: 1700, min: 800,  max: 4000, step: 50,    label: "음 높이 Hz" },
+    }),
+  });
+  useEffect(() => {
+    sfxParams.receiptVolume    = receiptVolume;
+    sfxParams.receiptCount     = receiptCount;
+    sfxParams.receiptFreqMin   = receiptFreqMin;
+    sfxParams.receiptFreqMax   = receiptFreqMax;
+    sfxParams.receiptDuration  = receiptDuration;
+    sfxParams.receiptWindVol   = receiptWindVol;
+    sfxParams.receiptReverbWet = receiptReverbWet;
+    sfxParams.dingVolume       = dingVolume;
+    sfxParams.dingPitch        = dingPitch;
+    dingDelayRef.current       = dingDelay;
+    sfxParams.errorVolume      = errorVolume;
+    sfxParams.errorFreq1       = errorFreq1;
+    sfxParams.errorFreq2       = errorFreq2;
+    sfxParams.thudVolume       = thudVolume;
+    sfxParams.thudFreq         = thudFreq;
+    sfxParams.tickVolume       = tickVolume;
+    sfxParams.tickFreq         = tickFreq;
+  }, [receiptVolume, receiptCount, receiptFreqMin, receiptFreqMax,
+      receiptDuration, receiptWindVol, receiptReverbWet,
+      dingVolume, dingPitch, dingDelay,
+      errorVolume, errorFreq1, errorFreq2,
+      thudVolume, thudFreq,
+      tickVolume, tickFreq]);
 
   return (
     <div style={{ width: "100vw", height: "100vh", background: "#fffbea", touchAction: "none", overflow: "hidden" }}>

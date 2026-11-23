@@ -41,12 +41,47 @@ export function useBeardPicking({
   useEffect(() => { startGrabRef.current    = startGrab;    }, [startGrab]);
   useEffect(() => { isIdleRef.current       = isIdle;       }, [isIdle]);
 
+  // ── 페이즈 변경 직후 쿨다운 (300ms) ─────────────────────────────────────────
+  // iOS Safari는 touchend 직후 합성 mousedown → pointerdown을 레이아웃이 바뀐
+  // 위치(캔버스)로 쏘는 경우가 있다. 300ms 쿨다운으로 이 이벤트를 차단.
+  const pickCooldownRef = useRef(0);
+  const prevPhaseRef    = useRef(useGameStore.getState().phase);
+  useEffect(() => {
+    const unsub = useGameStore.subscribe((state) => {
+      if (state.phase !== prevPhaseRef.current) {
+        prevPhaseRef.current = state.phase;
+        pickCooldownRef.current = Date.now() + 300;
+        devLog(`[잡기] 페이즈 변경 → ${state.phase}, 쿨다운 300ms 시작`);
+      }
+    });
+    return unsub;
+  }, []);
+
   // ── pointerdown 판정 ───────────────────────────────────────────────────────
   useEffect(() => {
     const canvas = gl.domElement;
     devLog("잡기 리스너 등록됨");
 
     const handleDown = (e: PointerEvent) => {
+      // 이 pointerdown이 시작된 순간의 페이즈를 먼저 기록
+      const phaseAtDown = useGameStore.getState().phase;
+      const cooldownLeft = Math.round(pickCooldownRef.current - Date.now());
+      const targetTag = (e.target as Element)?.tagName ?? "?";
+      const isCanvas = e.target === canvas;
+
+      // 모든 진입 이벤트 로깅 (디버그)
+      devLog(
+        `[잡기 진입] type:pointerdown target:${targetTag} isCanvas:${isCanvas}` +
+        ` phase:${phaseAtDown} cooldown:${cooldownLeft}ms pointer:${e.pointerId}`,
+      );
+
+      // 1. 캔버스 위에서 직접 시작된 터치만 처리 (버튼·오버레이 터치 무시)
+      if (!isCanvas) return;
+      // 2. 페이즈 전환 직후 쿨다운 (iOS 합성 ghost pointerdown 차단)
+      if (Date.now() < pickCooldownRef.current) {
+        devLog(`[잡기] 쿨다운 중 무시 (남은 ${cooldownLeft}ms)`);
+        return;
+      }
       if (!isIdleRef.current()) return;
 
       const mesh = outerRef.current;
@@ -105,23 +140,31 @@ export function useBeardPicking({
       }
 
       devLog(
-        `pointerdown 감지, 후보 ${visCount}개, 가장 가까운 거리 ${bestDist === Infinity ? "∞" : bestDist.toFixed(1)}px`,
+        `[잡기] 후보 ${visCount}개, 최소 거리 ${bestDist === Infinity ? "∞" : bestDist.toFixed(1)}px (반경 ${radius}px)`,
       );
 
       if (bestJ >= 0 && bestDist <= radius) {
         const { phase, triggerShake } = useGameStore.getState();
         if (phase !== "sent") {
-          if (phase === "intro" || phase === "writing") triggerShake();
+          if (phase === "intro" || phase === "writing") {
+            // 흔들림 발생 직전 상세 로그
+            devLog(
+              `[흔들림 발생] type:pointerdown target:${targetTag} isCanvas:${isCanvas}` +
+              ` phase_at_down:${phaseAtDown} phase_now:${phase}` +
+              ` dist:${bestDist.toFixed(1)}px cooldown_left:${cooldownLeft}ms`,
+            );
+            triggerShake();
+          }
           return;
         }
 
         const strand = strands[order[bestJ]];
-        devLog(`잡음: #${strand.id} (거리 ${bestDist.toFixed(1)}px)`);
+        devLog(`[잡기] 잡음: #${strand.id} (거리 ${bestDist.toFixed(1)}px)`);
 
         mesh.getMatrixAt(bestJ, instanceMat);
         const grabPoint = new THREE.Vector3().applyMatrix4(instanceMat).applyMatrix4(mesh.matrixWorld);
 
-        e.preventDefault();           // 브라우저 스크롤/확대 제스처 차단
+        e.preventDefault();
         e.stopImmediatePropagation();
         startGrabRef.current(strand.id, grabPoint, e.pointerId, e.clientX, e.clientY);
       }

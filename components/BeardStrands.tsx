@@ -7,6 +7,7 @@ import type { StrandData } from "./beardSampling";
 import { buildStrandGeo, buildTaperedTube, buildFallingStrandGeo } from "./beardGeometry";
 import { overlayStore } from "@/stores/overlayStore";
 import { useGameStore } from "@/stores/gameStore";
+import { playThud } from "@/lib/sfxAudio";
 
 function easeOut(t: number): number {
   return 1 - Math.pow(1 - t, 3);
@@ -587,6 +588,7 @@ export function BeardStrands({
           dropVelRef.current.z * 0.2,
         );
         dropBouncedRef.current = true;
+        playThud(1.0);
       } else if (dropBouncedRef.current && dropPosRef.current.y + dropVelRef.current.y * delta <= floorY) {
         dropPosRef.current.y = floorY;
         setFallenStrands(prev => [...prev, {
@@ -596,6 +598,7 @@ export function BeardStrands({
           geo: fallingGeoRef.current ?? strandGeoOuter,
         }]);
         useGameStore.getState().triggerLanding();
+        playThud(0.4);
         proxyPhaseRef.current = "hidden";
         mesh.visible = false;
         setGrabStrandId(-1);

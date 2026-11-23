@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { devLog } from "@/lib/devMode";
 import { LETTER_FONT, UI_FONT } from "@/lib/fonts";
+import { playReceipt, playTick } from "@/lib/sfxAudio";
 
 const CARD_BG = "#fdf8ef";
 
@@ -141,12 +142,12 @@ function CardContent() {
 
   useEffect(() => {
     devLog("상태: pulled → receipt");
-    const t = setTimeout(() => setOpacity(1), 20);
+    const t = setTimeout(() => { setOpacity(1); playReceipt(); }, 20);
     return () => clearTimeout(t);
   }, []);
 
   const handleTap = useCallback(
-    (e: React.MouseEvent) => {
+    (e: React.PointerEvent | React.MouseEvent) => {
       e.stopPropagation();
       if (firedRef.current) return;
       firedRef.current = true;
@@ -166,6 +167,7 @@ function CardContent() {
   return (
     <div
       data-testid="strand-receipt"
+      onPointerDown={() => playTick()}
       onClick={handleTap}
       style={{
         position: "fixed",
