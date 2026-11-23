@@ -2,6 +2,129 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { devLog } from "@/lib/devMode";
+import { LETTER_FONT, UI_FONT } from "@/lib/fonts";
+
+const CARD_BG = "#fdf8ef";
+
+// 톱니 모양 가장자리 SVG
+function ZigzagEdge({ flip = false }: { flip?: boolean }) {
+  const toothW = 12;
+  const toothH = 8;
+  const count = 32; // 32 × 12 = 384px > 카드 최대폭 360px
+  const W = count * toothW;
+
+  if (!flip) {
+    // 위쪽 톱니: 삼각형이 위를 향함
+    let d = `M0,${toothH}`;
+    for (let i = 0; i < count; i++) {
+      d += ` L${toothW * i + toothW / 2},0 L${toothW * (i + 1)},${toothH}`;
+    }
+    d += " Z";
+    return (
+      <svg
+        width="100%"
+        height={toothH}
+        viewBox={`0 0 ${W} ${toothH}`}
+        style={{ display: "block" }}
+        preserveAspectRatio="none"
+      >
+        <path d={d} fill={CARD_BG} />
+      </svg>
+    );
+  } else {
+    // 아래쪽 톱니: 삼각형이 아래를 향함
+    let d = `M0,0`;
+    for (let i = 0; i < count; i++) {
+      d += ` L${toothW * i + toothW / 2},${toothH} L${toothW * (i + 1)},0`;
+    }
+    d += " Z";
+    return (
+      <svg
+        width="100%"
+        height={toothH}
+        viewBox={`0 0 ${W} ${toothH}`}
+        style={{ display: "block" }}
+        preserveAspectRatio="none"
+      >
+        <path d={d} fill={CARD_BG} />
+      </svg>
+    );
+  }
+}
+
+// 서버 percentile → 채울 칸 수(1~10)와 라벨 계산
+function statInfo(
+  serverPct: number | null,
+  localVal: number
+): { filledCells: number; pctLabel: string } {
+  if (serverPct !== null) {
+    const isHigh = serverPct <= 50;
+    const displayPct = isHigh ? serverPct : 100 - serverPct;
+    const pctLabel = isHigh ? `상위 ${displayPct}%` : `하위 ${displayPct}%`;
+    const filledCells = Math.max(1, Math.min(10, Math.round((100 - serverPct) / 10)));
+    return { filledCells, pctLabel };
+  }
+  const isHigh = localVal > 0.5;
+  const pct = isHigh
+    ? Math.max(1, Math.round((1 - localVal) * 100))
+    : Math.max(1, Math.round(localVal * 100));
+  const pctLabel = isHigh ? `상위 ${pct}%` : `하위 ${pct}%`;
+  const filledCells = Math.max(1, Math.min(10, Math.round(localVal * 10)));
+  return { filledCells, pctLabel };
+}
+
+// 10칸짜리 능력치 막대 한 줄
+function StatBar({
+  label,
+  filledCells,
+  pctLabel,
+}: {
+  label: string;
+  filledCells: number;
+  pctLabel: string;
+}) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <span
+        style={{
+          fontFamily: UI_FONT,
+          fontSize: 14,
+          fontWeight: 700,
+          color: "#5a3e2b",
+          width: 36,
+          flexShrink: 0,
+        }}
+      >
+        {label}
+      </span>
+      <div style={{ flex: 1, display: "flex", gap: 3 }}>
+        {Array.from({ length: 10 }, (_, i) => (
+          <div
+            key={i}
+            style={{
+              flex: 1,
+              height: 10,
+              borderRadius: 2,
+              background: i < filledCells ? "#5a3e2b" : "rgba(90,62,43,0.15)",
+            }}
+          />
+        ))}
+      </div>
+      <span
+        style={{
+          fontFamily: UI_FONT,
+          fontSize: 14,
+          color: "#7a6a55",
+          width: 58,
+          flexShrink: 0,
+          textAlign: "right",
+        }}
+      >
+        {pctLabel}
+      </span>
+    </div>
+  );
+}
 
 function CardContent() {
   const pullNumber      = useGameStore((s) => s.pullNumber);
@@ -22,43 +145,23 @@ function CardContent() {
     return () => clearTimeout(t);
   }, []);
 
-  const handleTap = useCallback((e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (firedRef.current) return;
-    firedRef.current = true;
-    setOpacity(0);
-    setTimeout(() => {
-      devLog("상태: receipt → floor");
-      advanceToFloor();
-    }, 350);
-  }, [advanceToFloor]);
+  const handleTap = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (firedRef.current) return;
+      firedRef.current = true;
+      setOpacity(0);
+      setTimeout(() => {
+        devLog("상태: receipt → floor");
+        advanceToFloor();
+      }, 350);
+    },
+    [advanceToFloor]
+  );
 
-  // 서버 값이 있으면 사용, 없으면 로컬 랜덤 값으로 대체
   const displayNumber = wishId ?? pullNumber;
-
-  const thickLabel = (() => {
-    if (serverThickPct !== null) {
-      return serverThickPct <= 50
-        ? `굵기 상위 ${serverThickPct}%`
-        : `굵기 하위 ${100 - serverThickPct}%`;
-    }
-    const pct = strandThickness > 0.5
-      ? Math.max(1, Math.round((1 - strandThickness) * 100))
-      : Math.max(1, Math.round(strandThickness * 100));
-    return strandThickness > 0.5 ? `굵기 상위 ${pct}%` : `굵기 하위 ${pct}%`;
-  })();
-
-  const curlLabel = (() => {
-    if (serverCurlPct !== null) {
-      return serverCurlPct <= 50
-        ? `곱슬거림 상위 ${serverCurlPct}%`
-        : `곱슬거림 하위 ${100 - serverCurlPct}%`;
-    }
-    const pct = strandCurl > 0.5
-      ? Math.max(1, Math.round((1 - strandCurl) * 100))
-      : Math.max(1, Math.round(strandCurl * 100));
-    return strandCurl > 0.5 ? `곱슬거림 상위 ${pct}%` : `곱슬거림 하위 ${pct}%`;
-  })();
+  const thick = statInfo(serverThickPct, strandThickness);
+  const curl = statInfo(serverCurlPct, strandCurl);
 
   return (
     <div
@@ -72,7 +175,7 @@ function CardContent() {
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "flex-end",
-        paddingBottom: "30%",
+        paddingBottom: "22%",
         cursor: "pointer",
         WebkitTapHighlightColor: "transparent",
         opacity,
@@ -80,47 +183,104 @@ function CardContent() {
         pointerEvents: opacity === 0 ? "none" : "auto",
       }}
     >
+      {/* drop-shadow가 톱니 + 카드 본체를 하나의 형태로 감싸서 그림자를 적용 */}
       <div
         style={{
-          background: "rgba(250, 245, 235, 0.55)",
-          backdropFilter: "blur(12px)",
-          WebkitBackdropFilter: "blur(12px)",
-          padding: "18px 32px 14px",
-          borderRadius: 14,
-          textAlign: "center",
-          fontFamily: "var(--font-letter), 'Gaegu', cursive",
-          maxWidth: "min(88vw, 360px)",
-          boxShadow:
-            "0 4px 24px rgba(0,0,0,0.11), 0 1px 4px rgba(0,0,0,0.06), inset 0 1px 0 rgba(255,255,255,0.8)",
+          width: "min(88vw, 360px)",
+          filter: "drop-shadow(0 6px 22px rgba(0,0,0,0.13))",
         }}
       >
-        <div style={{ fontSize: 15, color: "#7a6a55", marginBottom: 8, lineHeight: 1.5 }}>
-          당신은 산타의{" "}
-          <span style={{ color: "#5a3e2b", fontSize: 18, fontWeight: 400, fontFamily: "inherit" }}>
-            {displayNumber.toLocaleString()}
-          </span>
-          번째 수염을 뽑았습니다
-        </div>
-        {wishType && (
-          <div style={{ fontSize: 14, color: "#5a3e2b", marginBottom: 6, fontWeight: 400 }}>
-            {wishType}
-          </div>
-        )}
-        <div style={{ fontSize: 13, color: "#a08060", lineHeight: 1.9 }}>
-          <div>{thickLabel}</div>
-          <div>{curlLabel}</div>
-        </div>
+        <ZigzagEdge />
+
+        {/* 카드 본체 */}
         <div
           style={{
-            fontSize: 12,
-            color: "rgba(90,62,43,0.65)",
-            letterSpacing: "0.08em",
-            fontFamily: "var(--font-letter), 'Gaegu', cursive",
-            marginTop: 12,
+            background: CARD_BG,
+            padding: "16px 24px 20px",
           }}
         >
-          탭해서 계속
+          {/* 1. 작은 라벨 */}
+          <div
+            style={{
+              textAlign: "center",
+              fontFamily: UI_FONT,
+              fontSize: 13,
+              color: "#a08060",
+              letterSpacing: "0.02em",
+            }}
+          >
+            산타의{" "}
+            <span style={{ color: "#7a5c3f" }}>
+              {displayNumber.toLocaleString()}
+            </span>
+            번째 수염
+          </div>
+
+          {/* 2. 주인공: 수염 유형 (최대 2줄) */}
+          {wishType && (
+            <div
+              className="line-clamp-2"
+              style={{
+                textAlign: "center",
+                fontFamily: LETTER_FONT,
+                fontSize: 28,
+                fontWeight: 700,
+                color: "#3d2b1f",
+                lineHeight: 1.3,
+                marginTop: 6,
+                wordBreak: "keep-all",
+              }}
+            >
+              {wishType}
+            </div>
+          )}
+
+          {/* 3. 얇은 점선 구분선 */}
+          <div
+            style={{
+              borderTop: "1px dashed rgba(90,62,43,0.22)",
+              margin: wishType ? "14px 0 12px" : "12px 0",
+            }}
+          />
+
+          {/* 4. 능력치 바 */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <StatBar
+              label="굵기"
+              filledCells={thick.filledCells}
+              pctLabel={thick.pctLabel}
+            />
+            <StatBar
+              label="곱슬"
+              filledCells={curl.filledCells}
+              pctLabel={curl.pctLabel}
+            />
+          </div>
+
+          {/* 5. 얇은 점선 구분선 */}
+          <div
+            style={{
+              borderTop: "1px dashed rgba(90,62,43,0.22)",
+              margin: "14px 0 12px",
+            }}
+          />
+
+          {/* 6. 탭해서 계속 */}
+          <div
+            style={{
+              textAlign: "center",
+              fontFamily: UI_FONT,
+              fontSize: 12,
+              color: "rgba(90,62,43,0.5)",
+              letterSpacing: "0.08em",
+              animation: "tapContinueBlink 1.6s ease-in-out infinite",
+            }}
+          >
+            탭해서 계속
+          </div>
         </div>
+
+        <ZigzagEdge flip />
       </div>
     </div>
   );

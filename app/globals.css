@@ -122,6 +122,20 @@ canvas {
   50%       { transform: translateY(-9px); }
 }
 
+/* 영수증 "탭해서 계속" 깜빡임 */
+@keyframes tapContinueBlink {
+  0%, 100% { opacity: 0.65; }
+  50%       { opacity: 0.2; }
+}
+
+/* 수염 유형 2줄 말줄임 */
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 /* 뽑기 응원 문구: 튀어나오며 살짝 흔들림 (부모 wrapper가 중앙 배치) */
 @keyframes coachPop {
   0%   { transform: scale(0.45) rotate(-4deg);  opacity: 0; }

@@ -4,6 +4,7 @@ import { useGameStore } from "@/stores/gameStore";
 import { getDeviceId, saveMyWish, saveMyWishMapping } from "@/lib/deviceId";
 import { devHeaders } from "@/lib/devMode";
 import { unlockAudio } from "@/lib/murmurAudio";
+import { LETTER_FONT, UI_FONT } from "@/lib/fonts";
 
 type AnimState = "entering" | "floating" | "shaking" | "sending" | "gone";
 
@@ -42,7 +43,7 @@ function IntroContent() {
             fontSize: 13,
             color: "#a08060",
             margin: "0 0 12px",
-            fontFamily: "var(--font-geist-sans), sans-serif",
+            fontFamily: UI_FONT,
           }}
         >
           친구가 산타의 {shareFrom.toLocaleString()}번째 수염을 뽑았어요
@@ -188,7 +189,7 @@ function WritingContent({
           style={{
             fontSize: 12,
             color: remaining <= 10 ? "#c0392b" : "#b09070",
-            fontFamily: "var(--font-geist-sans), sans-serif",
+            fontFamily: UI_FONT,
           }}
         >
           {remaining}자 남음
@@ -203,7 +204,7 @@ function WritingContent({
             background: disabled ? "rgba(0,0,0,0.08)" : "#c0392b",
             color: disabled ? "#bbb" : "white",
             fontSize: 14,
-            fontFamily: "var(--font-geist-sans), sans-serif",
+            fontFamily: UI_FONT,
             fontWeight: 700,
             cursor: disabled ? "default" : "pointer",
             transition: "background 0.2s",
@@ -381,7 +382,7 @@ export function LetterOverlay() {
           animation: getAnimation(),
           opacity: animState === "entering" ? 0 : 1,
           transition: animState === "entering" ? "opacity 0.5s" : undefined,
-          fontFamily: "var(--font-letter), 'Gaegu', cursive",
+          fontFamily: LETTER_FONT,
         }}
         onClick={phase === "intro" ? () => advanceToWriting() : (e) => e.stopPropagation()}
       >

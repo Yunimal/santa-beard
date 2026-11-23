@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useKakaoSdk } from "@/lib/useKakaoSdk";
 import { devLog } from "@/lib/devMode";
+import { LETTER_FONT, UI_FONT } from "@/lib/fonts";
 
 interface ShareSheetProps {
   wishId: number | null;
@@ -38,7 +39,7 @@ function ShareButton({
         background: bg,
         color,
         fontSize: 15,
-        fontFamily: "var(--font-geist-sans), sans-serif",
+        fontFamily: UI_FONT,
         fontWeight: 500,
         cursor: disabled ? "default" : "pointer",
         touchAction: "manipulation",
@@ -179,7 +180,7 @@ export function ShareSheet({ wishId, onClose }: ShareSheetProps) {
           style={{
             fontSize: 14,
             color: "#7a5c3f",
-            fontFamily: "var(--font-letter), 'Gaegu', cursive",
+            fontFamily: LETTER_FONT,
             textAlign: "center",
             margin: "0 0 16px",
           }}
@@ -246,7 +247,7 @@ export function ShareSheet({ wishId, onClose }: ShareSheetProps) {
             whiteSpace: "nowrap",
             zIndex: 900,
             pointerEvents: "none",
-            fontFamily: "var(--font-geist-sans), sans-serif",
+            fontFamily: UI_FONT,
           }}
         >
           {toast}

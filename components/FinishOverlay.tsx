@@ -4,6 +4,7 @@ import { useGameStore } from "@/stores/gameStore";
 import { PaperLines } from "./LetterOverlay";
 import { ShareSheet } from "./ShareSheet";
 import { SaveWishButton } from "./SaveWishButton";
+import { LETTER_FONT, UI_FONT } from "@/lib/fonts";
 
 // 미니 수염 SVG: curl(0=직모, 1=곱슬), thickness(0=가는, 1=굵은)
 function MiniStrand({ thickness, curl }: { thickness: number; curl: number }) {
@@ -54,7 +55,7 @@ function SpeechBubble({ text }: { text: string }) {
           padding: "10px 18px",
           maxWidth: "min(84vw, 310px)",
           textAlign: "center",
-          fontFamily: "var(--font-letter), 'Gaegu', cursive",
+          fontFamily: LETTER_FONT,
           fontSize: 14,
           color: "#5a3e2b",
           lineHeight: 1.65,
@@ -112,7 +113,7 @@ function Toast({ message }: { message: string }) {
         whiteSpace: "nowrap",
         zIndex: 700,
         pointerEvents: "none",
-        fontFamily: "var(--font-geist-sans), sans-serif",
+        fontFamily: UI_FONT,
       }}
     >
       {message}
@@ -181,7 +182,7 @@ export function FinishOverlay() {
           boxShadow:
             "0 10px 40px rgba(0,0,0,0.11), 0 2px 8px rgba(0,0,0,0.07), 0 0 0 1px rgba(180,150,100,0.08)",
           padding: "20px 24px 20px",
-          fontFamily: "var(--font-letter), 'Gaegu', cursive",
+          fontFamily: LETTER_FONT,
           animation: visible ? "receiptEnter 0.5s ease-out forwards" : "none",
         }}
       >
@@ -242,7 +243,7 @@ export function FinishOverlay() {
             color: "#fff",
             fontSize: 16,
             fontWeight: 700,
-            fontFamily: "var(--font-geist-sans), sans-serif",
+            fontFamily: UI_FONT,
             cursor: "pointer",
             touchAction: "manipulation",
             boxShadow: "0 4px 14px rgba(192,57,43,0.28)",
@@ -272,7 +273,7 @@ export function FinishOverlay() {
           color: "#fff",
           fontSize: 16,
           fontWeight: 600,
-          fontFamily: "var(--font-letter), 'Gaegu', cursive",
+          fontFamily: LETTER_FONT,
           cursor: "pointer",
           touchAction: "manipulation",
           boxShadow: "0 3px 12px rgba(61,43,31,0.3)",
