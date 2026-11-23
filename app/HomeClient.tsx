@@ -615,10 +615,12 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     }),
   });
 
-  const { pull2Threshold, urgentThresholdSec } = useControls("산타 반응", {
+  const { pull2Threshold, urgentThresholdSec: urgentThresholdSecLeva } = useControls("산타 반응", {
     pull2Threshold:     { value: 0.6, min: 0,  max: 1,  step: 0.01, label: "pull2 기준값" },
     urgentThresholdSec: { value: 5,   min: 1,  max: 30, step: 0.5,  label: "긴급 메시지 기준 (초)" },
   });
+  // PullCoachOverlay는 사용자용 컴포넌트이므로 Leva 의존 대신 fallback 보장
+  const urgentThresholdSec = urgentThresholdSecLeva ?? 5;
   const pull2ThresholdRef = useRef(pull2Threshold);
   useEffect(() => { pull2ThresholdRef.current = pull2Threshold; }, [pull2Threshold]);
 

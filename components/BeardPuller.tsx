@@ -38,9 +38,13 @@ export function useBeardPuller({
     showGrabDebug: { value: false, label: "잡기 반경 보기" },
   });
 
-  // leva 값 → grabDebugStore 동기화
+  // leva 값 → grabDebugStore 동기화 (Leva가 undefined를 반환하는 경우 fallback)
   useEffect(() => {
-    grabDebugStore.update({ show: showGrabDebug, grabRadius, grabSamples });
+    grabDebugStore.update({
+      show:        showGrabDebug ?? false,
+      grabRadius:  grabRadius    ?? 40,
+      grabSamples: grabSamples   ?? 4,
+    });
   }, [showGrabDebug, grabRadius, grabSamples]);
 
   const stateRef      = useRef<PullState>("idle");
@@ -49,20 +53,20 @@ export function useBeardPuller({
   const hitRef        = useRef(new THREE.Vector3());
   const ndcRef        = useRef(new THREE.Vector2());
 
-  const popDistRef      = useRef(popDistance);
+  const popDistRef      = useRef(popDistance ?? 0.35);
   const onPulledRef     = useRef(onPulled);
   const strandDataRef   = useRef(strandData);
   const shuffleOrderRef = useRef(shuffleOrder);
   const controlsRef     = useRef<any>(controls);
   const meshRefRef      = useRef(meshRef);
   const invMat          = useRef(new THREE.Matrix4());
-  useEffect(() => { popDistRef.current      = popDistance;  }, [popDistance]);
+  useEffect(() => { popDistRef.current      = popDistance ?? 0.35; }, [popDistance]);
   useEffect(() => { onPulledRef.current     = onPulled;     }, [onPulled]);
   useEffect(() => { strandDataRef.current   = strandData;   }, [strandData]);
   useEffect(() => { shuffleOrderRef.current = shuffleOrder; }, [shuffleOrder]);
   useEffect(() => { controlsRef.current     = controls;     }, [controls]);
   useEffect(() => { meshRefRef.current      = meshRef;      }, [meshRef]);
-  useEffect(() => { overlayStore.update({ pullPopDist: popDistance }); }, [popDistance]);
+  useEffect(() => { overlayStore.update({ pullPopDist: popDistance ?? 0.35 }); }, [popDistance]);
 
   const setOrbit = useCallback((enabled: boolean) => {
     if (controlsRef.current) controlsRef.current.enabled = enabled;
