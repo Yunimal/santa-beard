@@ -625,6 +625,17 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
   const phase = useGameStore((s) => s.phase);
   const enterRevisit = useGameStore((s) => s.enterRevisit);
 
+  // ── 안드로이드 꾹 누르기 메뉴 전역 차단 (input/textarea 제외) ──────────
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.tagName === "INPUT" || t.tagName === "TEXTAREA") return;
+      e.preventDefault();
+    };
+    document.addEventListener("contextmenu", handler);
+    return () => document.removeEventListener("contextmenu", handler);
+  }, []);
+
   // ── URL ?w= / ?s= / ?dev= 처리 + 재방문 감지 (마운트 1회) ─────────────
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);

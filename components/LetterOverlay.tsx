@@ -64,7 +64,8 @@ function IntroContent() {
       <img
         src="/images/intro-doodle.png"
         alt=""
-        style={{ width: "100%", height: "auto", display: "block", opacity: 0.82, marginTop: 8 }}
+        draggable={false}
+        style={{ width: "100%", height: "auto", display: "block", opacity: 0.82, marginTop: 8, pointerEvents: "none" }}
         onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
       />
       <p style={{ fontSize: 11, color: "#b09070", marginTop: 18, fontFamily: "inherit" }}>

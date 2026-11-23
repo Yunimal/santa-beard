@@ -19,9 +19,24 @@
   }
 }
 
+/* 모바일 꾹 누르기: 텍스트 선택, 콜아웃 메뉴, 탭 하이라이트 전역 차단 */
+* {
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
 html, body {
   overscroll-behavior: none;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 소원·답장 입력칸은 예외: 선택·붙여넣기 정상 동작 */
+input, textarea {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
 }
 
 body {
