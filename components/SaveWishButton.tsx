@@ -59,7 +59,7 @@ export function SaveWishButton({ wishId, ownerToken, style }: SaveWishButtonProp
           ...style,
         }}
       >
-        내 수염 카톡에 저장
+        답장 알림받기
       </button>
 
       {confirmOpen && (
@@ -107,7 +107,7 @@ export function SaveWishButton({ wishId, ownerToken, style }: SaveWishButtonProp
                 whiteSpace: "pre-line",
               }}
             >
-              {"답장을 확인할 수 있는 나만의 링크예요.\n공유 창에서 '나와의 채팅'을 선택해주세요.\n친구에게 보내면 친구가 내 답장을 볼 수 있어요."}
+              {"나에게 보내면 답장을 확인할 수 있어요!"}
             </p>
 
             <button

@@ -497,7 +497,7 @@ export function ReplyLetterOverlay() {
                   gap: 4,
                 }}
               >
-                <span>↗</span> 수염 공범 만들기
+                산타 찾기
               </button>
             </>
           )}

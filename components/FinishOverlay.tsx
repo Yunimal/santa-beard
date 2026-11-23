@@ -252,7 +252,7 @@ export function FinishOverlay() {
             gap: 6,
           }}
         >
-          <span>↗</span> 수염 공범 만들기
+          산타 찾기
         </button>
 
         {/* 2. 내 수염 카톡에 저장 (카카오 없으면 숨김) */}
