@@ -916,7 +916,7 @@ export function BeardFloor() {
               rotation={euler}
               scale={[s, s, s]}
             />
-            {wish.reply_count > 0 && readingMyWish?.id !== wish.id && (
+            {wish.reply_count > 0 && !readingMyWish && (
               <Html
                 position={[pd.x, FLOOR_WORLD_Y + pd.yOff + 0.38, pd.z]}
                 center
