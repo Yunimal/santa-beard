@@ -100,3 +100,18 @@ canvas {
   from { transform: translateY(0px) scale(1); }
   to   { transform: translateY(-5px) scale(1.08); }
 }
+
+/* 뽑기 기본 힌트: 둥둥 떠오름 */
+@keyframes pullHintFloat {
+  0%, 100% { transform: translateY(0px); }
+  50%       { transform: translateY(-9px); }
+}
+
+/* 뽑기 응원 문구: 튀어나오며 살짝 흔들림 (부모 wrapper가 중앙 배치) */
+@keyframes coachPop {
+  0%   { transform: scale(0.45) rotate(-4deg);  opacity: 0; }
+  58%  { transform: scale(1.08) rotate(2deg);   opacity: 1; }
+  74%  { transform: scale(0.97) rotate(-1deg);  opacity: 1; }
+  88%  { transform: scale(1.03) rotate(0.5deg); opacity: 1; }
+  100% { transform: scale(1)    rotate(0deg);   opacity: 1; }
+}

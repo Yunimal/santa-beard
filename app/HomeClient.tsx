@@ -16,6 +16,7 @@ import { FinishOverlay } from "@/components/FinishOverlay";
 import { ReplyLetterOverlay } from "@/components/ReplyLetterOverlay";
 import { CrisisOverlay } from "@/components/CrisisOverlay";
 import { HudStrand } from "@/components/HudStrand";
+import { PullCoachOverlay } from "@/components/PullCoachOverlay";
 import { overlayStore } from "@/stores/overlayStore";
 import { useGameStore, type GamePhase, type MyWishData } from "@/stores/gameStore";
 import {
@@ -222,54 +223,6 @@ function LetterOverlayMounted() {
 function WishReadOverlayMounted() {
   const mountKey = useGameStore((s) => s.mountKey);
   return <WishReadOverlay key={mountKey} />;
-}
-
-// ── 소원 제출 후 "수염 뽑아주세요" 힌트 ─────────────────────────────────────
-function PullHint() {
-  const phase = useGameStore((s) => s.phase);
-  type HintState = "hidden" | "visible" | "fading";
-  const [state, setState] = useState<HintState>("hidden");
-
-  useEffect(() => {
-    if (phase !== "sent") {
-      setState("hidden");
-      return;
-    }
-    setState("visible");
-    const t1 = setTimeout(() => setState("fading"), 2200);
-    const t2 = setTimeout(() => setState("hidden"), 2600);
-    return () => { clearTimeout(t1); clearTimeout(t2); };
-  }, [phase]);
-
-  if (state === "hidden") return null;
-
-  return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 500,
-        pointerEvents: "none",
-        transition: "opacity 0.4s",
-        opacity: state === "visible" ? 1 : 0,
-      }}
-    >
-      <div
-        style={{
-          fontSize: 16,
-          fontFamily: "var(--font-letter), 'Gaegu', cursive",
-          color: "#5a3e2b",
-          textShadow: "0 1px 10px rgba(255,251,234,0.95), 0 0 20px rgba(255,251,234,0.8)",
-          letterSpacing: "0.02em",
-        }}
-      >
-        이제 산타 수염을 하나 뽑아주세요
-      </div>
-    </div>
-  );
 }
 
 // ── 카메라 컨트롤러 (Canvas 안에서만 useThree 사용 가능) ───────────────────
@@ -662,8 +615,9 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     }),
   });
 
-  const { pull2Threshold } = useControls("산타 반응", {
-    pull2Threshold: { value: 0.6, min: 0, max: 1, step: 0.01, label: "pull2 기준값" },
+  const { pull2Threshold, urgentThresholdSec } = useControls("산타 반응", {
+    pull2Threshold:     { value: 0.6, min: 0,  max: 1,  step: 0.01, label: "pull2 기준값" },
+    urgentThresholdSec: { value: 5,   min: 1,  max: 30, step: 0.5,  label: "긴급 메시지 기준 (초)" },
   });
   const pull2ThresholdRef = useRef(pull2Threshold);
   useEffect(() => { pull2ThresholdRef.current = pull2Threshold; }, [pull2Threshold]);
@@ -838,7 +792,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
       <RevisitNoReplyCard />
       <ReplyLetterOverlay />
       <WishCrisisOverlay />
-      <PullHint />
+      <PullCoachOverlay urgentThresholdSec={urgentThresholdSec} />
       <StrandInfoCard />
       <Canvas camera={{ position: [0, 0.5, 5] }}>
         <Environment preset="studio" />
