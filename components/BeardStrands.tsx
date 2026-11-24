@@ -8,7 +8,7 @@ import { buildStrandGeo, buildTaperedTube, buildFallingStrandGeo } from "./beard
 import { overlayStore } from "@/stores/overlayStore";
 import { useGameStore } from "@/stores/gameStore";
 import { playThud } from "@/lib/sfxAudio";
-import { timing } from "@/lib/devMode";
+import { timing, isDevMode } from "@/lib/devMode";
 
 function easeOut(t: number): number {
   return 1 - Math.pow(1 - t, 3);
@@ -590,20 +590,33 @@ export function BeardStrands({
           dropVelRef.current.z * 0.2,
         );
         dropBouncedRef.current = true;
-        playThud(1.0);
+        { const ta = performance.now(); playThud(1.0); const ms = performance.now() - ta;
+          if (isDevMode()) console.log(`${ms > 16 ? '[렉]' : '[타이밍]'} 1차 착지 playThud ${ms.toFixed(1)}ms`); }
       } else if (dropBouncedRef.current && dropPosRef.current.y + dropVelRef.current.y * delta <= floorY) {
         dropPosRef.current.y = floorY;
+        const tA = performance.now();
         setFallenStrands(prev => [...prev, {
           id: Date.now(),
           position: dropPosRef.current.clone(),
           quaternion: tmpQ.clone(),
           geo: fallingGeoRef.current ?? strandGeoOuter,
         }]);
+        const tB = performance.now();
         useGameStore.getState().triggerLanding();
+        const tC = performance.now();
         playThud(0.4);
+        const tD = performance.now();
         proxyPhaseRef.current = "hidden";
         mesh.visible = false;
         setGrabStrandId(-1);
+        if (isDevMode()) {
+          const log = (label: string, ms: number) =>
+            console.log(`${ms > 16 ? '[렉]' : '[타이밍]'} 2차 착지 ${label} ${ms.toFixed(1)}ms`);
+          log('setFallenStrands', tB - tA);
+          log('triggerLanding', tC - tB);
+          log('playThud', tD - tC);
+          log('총계', tD - tA);
+        }
         return;
       } else {
         dropPosRef.current.addScaledVector(dropVelRef.current, delta);

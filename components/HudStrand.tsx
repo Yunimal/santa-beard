@@ -6,6 +6,7 @@ import { useControls } from "leva";
 import * as THREE from "three";
 import { buildFallingStrandGeo } from "./beardGeometry";
 import { useGameStore } from "@/stores/gameStore";
+import { isDevMode } from "@/lib/devMode";
 
 const FLOOR_LEN_MUL   = 1.5;
 const FLOOR_THICK_MUL = 0.3;
@@ -135,6 +136,19 @@ export function HudStrand() {
 
   const [mounted, setMounted] = useState(false);
   const [fadeIn,  setFadeIn]  = useState(false);
+  const mountTimeRef = useRef(0);
+
+  useEffect(() => {
+    if (!mounted) return;
+    mountTimeRef.current = performance.now();
+    if (isDevMode()) console.log('[타이밍] 영수증 HUD 마운트');
+    return () => {
+      if (isDevMode()) {
+        const ms = (performance.now() - mountTimeRef.current).toFixed(0);
+        console.log(`[타이밍] 영수증 HUD 언마운트 (${ms}ms 후)`);
+      }
+    };
+  }, [mounted]);
 
   useEffect(() => {
     if (phase === "receipt") {

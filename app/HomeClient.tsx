@@ -772,6 +772,36 @@ function RevisitReplyInterstitial({ onConfirm }: { onConfirm: () => void }) {
   );
 }
 
+// ── 셰이더 사전 컴파일 (첫 floor 전환 시 셰이더 컴파일 렉 방지) ──────────────
+function ScenePrecompiler() {
+  const { gl, scene, camera } = useThree();
+
+  useEffect(() => {
+    // 2초 후 (유저가 intro 편지 읽는 동안) requestIdleCallback으로 컴파일
+    // iOS/구 안드로이드는 requestIdleCallback 미지원 → setTimeout fallback
+    const run = () => {
+      try {
+        const t0 = performance.now();
+        gl.compile(scene, camera);
+        devLog(`[셰이더 컴파일] ${(performance.now() - t0).toFixed(1)}ms`);
+      } catch (e) {
+        devLog('[셰이더 컴파일] 오류:', e);
+      }
+    };
+
+    if (typeof requestIdleCallback !== 'undefined') {
+      const id = requestIdleCallback(run, { timeout: 4000 });
+      return () => cancelIdleCallback(id);
+    }
+    const timer = setTimeout(run, 2000);
+    return () => clearTimeout(timer);
+  // gl/scene/camera는 마운트 후 불변 — 의도적으로 deps 생략
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return null;
+}
+
 // ── 환경광 (로컬 HDR — 외부 요청 없음) ──────────────────────────────────────
 function EnvLighting() {
   const { envIntensity, envRotY, rightLightInt } = useControls("조명", {
@@ -1215,6 +1245,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
           onFloorArrived={onFloorArrivedRef}
         />
         <HudStrand />
+        <ScenePrecompiler />
       </Canvas>
     </div>
   );

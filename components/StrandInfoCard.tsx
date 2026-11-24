@@ -139,32 +139,86 @@ function CardContent() {
 
   // API 응답이 이미 도착한 경우 즉시 ready, 아직이면 pending
   const [ready, setReady] = useState(() => wishType !== null);
+  // 폰트 준비 여부 (preload 성공 시 즉시 true)
+  const [fontReady, setFontReady] = useState(() => {
+    if (typeof document === 'undefined' || !document.fonts) return true;
+    return document.fonts.check('1em GaeguLetter');
+  });
   const [opacity, setOpacity] = useState(0);
   const firedRef = useRef(false);
+  const mountRef = useRef(performance.now());
+  const dataReadyMsRef = useRef(-1);
+  const fontReadyMsRef = useRef(-1);
 
-  // 마운트 시 타이밍 체크
+  // 마운트: 타이밍 시작 + 폰트 비동기 로딩 시작
   useEffect(() => {
     devLog("상태: pulled → receipt");
     timing.mark("영수증 자리 도착");
-    if (wishType !== null) timing.mark("이름 준비 (즉시)");
+
+    if (wishType !== null) {
+      dataReadyMsRef.current = 0;
+      devLog('[영수증] 데이터: 즉시 (+0ms)');
+      timing.mark("이름 준비 (즉시)");
+    }
+
+    // 이미 로드된 경우 (preload 성공)
+    if (typeof document === 'undefined' || !document.fonts) {
+      fontReadyMsRef.current = 0;
+      return;
+    }
+    if (document.fonts.check('1em GaeguLetter')) {
+      fontReadyMsRef.current = 0;
+      devLog('[영수증] 폰트: 이미 준비됨 (+0ms)');
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      if (!cancelled) {
+        fontReadyMsRef.current = 3000;
+        devLog('[영수증] 폰트: 타임아웃 fallback (+3000ms)');
+        setFontReady(true);
+      }
+    }, 3000);
+
+    document.fonts.load('1em GaeguLetter', '가나다').then(() => {
+      if (cancelled) return;
+      clearTimeout(timer);
+      fontReadyMsRef.current = Math.round(performance.now() - mountRef.current);
+      devLog(`[영수증] 폰트 준비: +${fontReadyMsRef.current}ms`);
+      setFontReady(true);
+    }).catch(() => {
+      if (cancelled) return;
+      clearTimeout(timer);
+      fontReadyMsRef.current = Math.round(performance.now() - mountRef.current);
+      setFontReady(true);
+    });
+
+    return () => { cancelled = true; clearTimeout(timer); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // wishType 늦게 도착 감지 (pending → ready)
   useEffect(() => {
     if (!ready && wishType !== null) {
+      dataReadyMsRef.current = Math.round(performance.now() - mountRef.current);
+      devLog(`[영수증] 데이터 준비: +${dataReadyMsRef.current}ms`);
       timing.mark("이름 준비 (대기 후)");
       setReady(true);
     }
   }, [wishType, ready]);
 
-  // ready 되면 fade-in + 영수증 소리
+  // 데이터 + 폰트 모두 준비되면 fade-in
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !fontReady) return;
+    const displayMs = Math.round(performance.now() - mountRef.current);
+    devLog(
+      `[영수증] 표시: +${displayMs}ms | 데이터 +${dataReadyMsRef.current}ms | 폰트 +${fontReadyMsRef.current}ms`
+    );
     timing.mark("영수증 표시");
     const t = setTimeout(() => { setOpacity(1); playReceipt(); }, 20);
     return () => clearTimeout(t);
-  }, [ready]);
+  }, [ready, fontReady]);
 
   const handleTap = useCallback(
     (e: React.PointerEvent | React.MouseEvent) => {

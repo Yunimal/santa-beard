@@ -62,8 +62,7 @@ function fillInstancedMesh(
   }
   mesh.count = n;
   mesh.instanceMatrix.needsUpdate = true;
-  mesh.computeBoundingSphere();
-  mesh.computeBoundingBox();
+  // frustumCulled={false} + raycast={() => null} 이므로 bounding sphere/box 불필요
 }
 
 function makeGlowTexture(): THREE.CanvasTexture {
@@ -730,11 +729,14 @@ export function BeardFloor() {
 
   // 모든 바닥 색칠은 오직 이 effect 하나에서만 실행
   useEffect(() => {
+    const t0 = performance.now();
     paintFloorColors(
       normalMeshRefs, dimMeshRefs, redMeshRefs, greenMeshRefs,
       normalBuckets, dimBuckets, redBuckets, greenBuckets,
       normalMat, dimMat, redMat, greenMat,
     );
+    const ms = performance.now() - t0;
+    devLog(`${ms > 16 ? '[렉]' : '[타이밍]'} paintFloorColors ${ms.toFixed(1)}ms`);
   }, [normalBuckets, dimBuckets, redBuckets, greenBuckets, normalMat, dimMat, redMat, greenMat]);
 
   // ── 선택 수염 애니메이션용 캐시 ───────────────────────────────────────────
