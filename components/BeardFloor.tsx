@@ -13,6 +13,7 @@ import { useGameStore, type GamePhase } from "@/stores/gameStore";
 import { overlayStore } from "@/stores/overlayStore";
 import { getDeviceId } from "@/lib/deviceId";
 import { devLog } from "@/lib/devMode";
+import { retryFetch } from "@/lib/networkUtils";
 import { startMurmur, stopMurmur, setMurmurVolume, murmurParams } from "@/lib/murmurAudio";
 import { setMurmurScreenPos, startMurmurEnvelope } from "@/lib/murmurOverlayStore";
 
@@ -355,6 +356,8 @@ export function BeardFloor() {
   const [floorDataLoaded, setFloorDataLoaded] = useState(false);
   const [detectorEnabled, setDetectorEnabled] = useState(false);
   const matchCalledRef = useRef(false);
+  const prevServerStrandsRef = useRef<FloorApiStrand[]>([]);
+  const networkRetryCount = useGameStore(s => s.networkRetryCount);
 
   const { floorLenMul, floorThickMul, floorSpread, floorPeakH } = useControls("바닥 수염", {
     floorLenMul:   { value: 1.5,  min: 0.5, max: 4.0,  step: 0.05,  label: "길이 배율" },
@@ -387,15 +390,31 @@ export function BeardFloor() {
   useEffect(() => {
     if (floorDataLoaded) return;
     if (phase !== "pulled" && phase !== "receipt" && phase !== "floor" && phase !== "revisit") return;
-    fetch("/api/floor")
-      .then(r => r.ok ? r.json() : Promise.reject(r.status))
-      .then((data: { strands: FloorApiStrand[] }) => {
-        setServerStrands(data.strands ?? []);
+    retryFetch("/api/floor")
+      .then(r => {
+        if (!r.ok) {
+          devLog(`[네트워크] /api/floor / HTTP ${r.status}`);
+          throw new Error(`HTTP ${r.status}`);
+        }
+        return r.json() as Promise<{ strands: FloorApiStrand[] }>;
+      })
+      .then((data) => {
+        const strands = data.strands ?? [];
+        prevServerStrandsRef.current = strands;
+        setServerStrands(strands);
         setFloorDataLoaded(true);
       })
-      .catch(() => { setFloorDataLoaded(true); }); // 오류 시 장식용만 표시
+      .catch(() => {
+        // 이전 데이터 있으면 그대로 보여줌 (흰색 초기화 금지)
+        if (prevServerStrandsRef.current.length > 0) {
+          setServerStrands(prevServerStrandsRef.current);
+        } else {
+          useGameStore.getState().setNetworkError();
+        }
+        setFloorDataLoaded(true);
+      });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase]);
+  }, [phase, floorDataLoaded]);
 
   // ── 매칭 API (floor 단계 진입 시 1회) ────────────────────────────────────
   useEffect(() => {
@@ -403,20 +422,30 @@ export function BeardFloor() {
     matchCalledRef.current = true;
     const { wishId } = useGameStore.getState();
     const deviceId = getDeviceId();
-    fetch("/api/match", {
+    retryFetch("/api/match", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ device_id: deviceId, my_wish_id: wishId }),
     })
-      .then(r => r.ok ? r.json() : Promise.reject(r.status))
-      .then((data: { match: { id: number; text: string } | null; reason?: string }) => {
+      .then(r => {
+        if (!r.ok) {
+          devLog(`[네트워크] /api/match / HTTP ${r.status}`);
+          throw new Error(`HTTP ${r.status}`);
+        }
+        return r.json() as Promise<{ match: { id: number; text: string } | null; reason?: string }>;
+      })
+      .then((data) => {
         if (data.match) {
           setMatchedWish({ id: data.match.id, text: data.match.text, displayId: data.match.id });
         } else {
+          // 서버가 명시적으로 "소원 없음"을 응답한 경우만 NoMatch 처리
           setNoMatch(data.reason);
         }
       })
-      .catch(() => { setNoMatch(); });
+      .catch(() => {
+        // 네트워크/서버 오류 → "소원 없음"으로 처리하지 않음
+        useGameStore.getState().setNetworkError();
+      });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
@@ -438,6 +467,13 @@ export function BeardFloor() {
     setDetectorEnabled(false);
     matchCalledRef.current = false;
   }, [mountKey]);
+
+  // "다시 시도" 버튼 → 네트워크 재시도
+  useEffect(() => {
+    if (networkRetryCount === 0) return;
+    setFloorDataLoaded(false);
+    matchCalledRef.current = false;
+  }, [networkRetryCount]);
 
   // ── 지오메트리 ────────────────────────────────────────────────────────────
   const geos = useMemo(

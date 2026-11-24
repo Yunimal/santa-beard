@@ -2,7 +2,8 @@
 import { useState, useEffect, useRef } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { getDeviceId } from "@/lib/deviceId";
-import { devHeaders } from "@/lib/devMode";
+import { devHeaders, devLog } from "@/lib/devMode";
+import { retryFetch } from "@/lib/networkUtils";
 import { PaperLines } from "./LetterOverlay";
 import { CrisisOverlay } from "./CrisisOverlay";
 import { playTick } from "@/lib/sfxAudio";
@@ -177,7 +178,7 @@ export function WishReadOverlay() {
     };
 
     try {
-      const res = await fetch("/api/replies", {
+      const res = await retryFetch("/api/replies", {
         method:  "POST",
         headers: { "Content-Type": "application/json", ...devHeaders() },
         body:    JSON.stringify({
@@ -191,6 +192,7 @@ export function WishReadOverlay() {
       const data = await res.json() as { error?: string; brightnessIncrease?: number; replyColor?: string };
 
       if (!res.ok) {
+        devLog(`[네트워크] /api/replies / HTTP ${res.status} error=${data.error}`);
         if (data.error === "full") {
           returnWithError("full", 2000);
         } else if (res.status === 429 && data.error === "daily_limit") {
@@ -214,7 +216,11 @@ export function WishReadOverlay() {
       // 성공 → 답장 완료 처리
       setReplyResult();
     } catch {
-      returnWithError("retry");
+      // 네트워크 재시도 중 phase가 이미 넘어갔으면 조용히 무시
+      const currentPhase = useGameStore.getState().phase;
+      if (currentPhase === "sending_reply" || currentPhase === "replying") {
+        returnWithError("retry");
+      }
     }
   };
 

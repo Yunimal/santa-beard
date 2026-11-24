@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { getDeviceId, saveMyWish, saveMyWishMapping } from "@/lib/deviceId";
 import { devHeaders, devLog } from "@/lib/devMode";
+import { retryFetch } from "@/lib/networkUtils";
 import { unlockAudio } from "@/lib/murmurAudio";
 import { playTick } from "@/lib/sfxAudio";
 import { startBgMusic, isBgMusicStarted } from "@/lib/bgMusic";
@@ -308,7 +309,7 @@ export function LetterOverlay() {
 
     const deviceId = getDeviceId();
     try {
-      const res = await fetch("/api/wishes", {
+      const res = await retryFetch("/api/wishes", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...devHeaders() },
         body: JSON.stringify({ text: wishText, device_id: deviceId }),

@@ -27,6 +27,7 @@ import {
   clearMyWishes,
 } from "@/lib/deviceId";
 import { isDevMode, setDevKey, clearDevKey, devHeaders, devLog } from "@/lib/devMode";
+import { retryFetch } from "@/lib/networkUtils";
 import { isMuted, setMuted, unlockAudio } from "@/lib/murmurAudio";
 import { playHappyDing, playTick, playDismissSad, playCashierChime, sfxParams } from "@/lib/sfxAudio";
 import { startBgMusic, stopBgMusic, resumeBgMusic, setBgMusicVolume, setBgMusicEnabled, setBgTempoMultiplier } from "@/lib/bgMusic";
@@ -164,6 +165,67 @@ function FloorTapDebugDisplay() {
       padding: "4px 12px", borderRadius: 6, fontSize: 13,
       fontFamily: "monospace", display: "none", zIndex: 1000, pointerEvents: "none",
     }} />
+  );
+}
+
+// ── 네트워크 에러 오버레이 ────────────────────────────────────────────────────
+function NetworkErrorOverlay() {
+  const networkError         = useGameStore((s) => s.networkError);
+  const triggerNetworkRetry  = useGameStore((s) => s.triggerNetworkRetry);
+  const phase                = useGameStore((s) => s.phase);
+
+  if (!networkError || (phase !== "floor" && phase !== "revisit")) return null;
+
+  return (
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        zIndex: 600,
+      }}
+    >
+      <div
+        style={{
+          background: "rgba(255,255,255,0.92)",
+          padding: "20px 32px",
+          borderRadius: 20,
+          fontSize: 15,
+          color: "#5a3e2b",
+          boxShadow: "0 2px 20px rgba(0,0,0,0.1)",
+          textAlign: "center",
+          lineHeight: 1.7,
+          fontFamily: "var(--font-letter), 'Gaegu', cursive",
+          maxWidth: "80vw",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: 12,
+        }}
+      >
+        <span>연결이 불안정해요</span>
+        <button
+          onPointerDown={() => playTick()}
+          onClick={triggerNetworkRetry}
+          style={{
+            padding: "8px 24px",
+            borderRadius: 20,
+            border: "none",
+            background: "#c0392b",
+            color: "white",
+            fontSize: 14,
+            fontWeight: 700,
+            fontFamily: "var(--font-geist-sans), sans-serif",
+            cursor: "pointer",
+            touchAction: "manipulation",
+          }}
+        >
+          다시 시도
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -840,12 +902,18 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     const tokens = getMyWishTokens();
     if (tokens.length === 0) return;
 
-    fetch("/api/my-wishes", {
+    retryFetch("/api/my-wishes", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...devHeaders() },
       body: JSON.stringify({ tokens }),
     })
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((r) => {
+        if (!r.ok) {
+          devLog(`[네트워크] /api/my-wishes / HTTP ${r.status}`);
+          return Promise.reject(new Error(`HTTP ${r.status}`));
+        }
+        return r.json();
+      })
       .then((data: { wishes: MyWishData[] }) => {
         if (data.wishes && data.wishes.length > 0) {
           const readIds = Array.from(getReadReplyIds());
@@ -1089,6 +1157,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
       )}
       {entryMode === "normal" && <LetterOverlayMounted />}
       <WishReadOverlayMounted />
+      <NetworkErrorOverlay />
       <NoMatchOverlay />
       {phase === "finish" && <FinishOverlay />}
       <RevisitNoReplyCard />

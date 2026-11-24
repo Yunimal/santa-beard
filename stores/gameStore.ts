@@ -90,6 +90,13 @@ interface GameState {
   setWishDailyLimit: () => void;
   setReplyResult: () => void;
 
+  // 네트워크 에러 (floor/match 실패 시)
+  networkError: boolean;
+  networkRetryCount: number;
+  setNetworkError: () => void;
+  clearNetworkError: () => void;
+  triggerNetworkRetry: () => void;
+
   // ?s= 공유 링크로 들어온 경우
   shareFrom: number | null;
   setShareFrom: (n: number | null) => void;
@@ -131,6 +138,8 @@ export const useGameStore = create<GameState>((set) => ({
   myWishes: [],
   readingMyWish: null,
   readReplyIds: [],
+  networkError: false,
+  networkRetryCount: 0,
   shareFrom: null,
 
   advanceToWriting:  () => set({ phase: "writing" }),
@@ -147,6 +156,7 @@ export const useGameStore = create<GameState>((set) => ({
     myWishReplied: false,
     receiptThickness: 0, receiptCurl: 0, receiptReady: false,
     myWishes: [], readingMyWish: null, readReplyIds: [],
+    networkError: false,
   })),
   triggerShake:      () => set((s) => ({ shakeCount: s.shakeCount + 1 })),
   setStrandProps:    (thickness, curl) => set({ strandThickness: thickness, strandCurl: curl }),
@@ -171,6 +181,7 @@ export const useGameStore = create<GameState>((set) => ({
     myWishReplied: false,
     receiptThickness: 0, receiptCurl: 0, receiptReady: false,
     myWishes: [], readingMyWish: null,
+    networkError: false,
   })),
   setWishResult: (id, ownerToken, thickness, curl, thickPct, curlPct, wishType) =>
     set({ wishId: id, ownerToken, strandThickness: thickness, strandCurl: curl, thickPct, curlPct, wishType }),
@@ -182,6 +193,10 @@ export const useGameStore = create<GameState>((set) => ({
   clearWishAbusive:  () => set({ wishAbusive: false }),
   setWishDailyLimit: () => set((s) => ({ phase: "writing", wishDailyLimit: true, mountKey: s.mountKey + 1 })),
   setReplyResult:  () => set({ myWishReplied: true }),
+
+  setNetworkError: () => set({ networkError: true }),
+  clearNetworkError: () => set({ networkError: false }),
+  triggerNetworkRetry: () => set((s) => ({ networkRetryCount: s.networkRetryCount + 1, networkError: false })),
 
   setShareFrom: (n) => set({ shareFrom: n }),
 
