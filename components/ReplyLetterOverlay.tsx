@@ -3,6 +3,8 @@ import { useState, useEffect } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { getDeviceId, markReplyRead } from "@/lib/deviceId";
 import { PaperLines } from "./LetterOverlay";
+import { OverlayDebugLabel } from "./OverlayDebugLabel";
+import { devLog } from "@/lib/devMode";
 import { SaveWishButton } from "./SaveWishButton";
 import { ReplyShareSheet } from "./ReplyShareSheet";
 import { playTick } from "@/lib/sfxAudio";
@@ -112,6 +114,11 @@ export function ReplyLetterOverlay() {
     const t = setTimeout(() => setToast(null), 2200);
     return () => clearTimeout(t);
   }, [toast]);
+
+  useEffect(() => {
+    devLog(`[오버레이] ReplyLetterOverlay mount, phase=${useGameStore.getState().phase}`);
+    return () => devLog(`[오버레이] ReplyLetterOverlay unmount, phase=${useGameStore.getState().phase}`);
+  }, []);
 
   if (!readingMyWish) return null;
 
@@ -287,6 +294,7 @@ export function ReplyLetterOverlay() {
         }}
       >
         <PaperLines lineHeight={32} />
+        <OverlayDebugLabel name="ReplyLetterOverlay" phase={useGameStore.getState().phase} />
         <div style={{ position: "relative", zIndex: 1 }}>
 
           {!doneReading && hasReplies ? (

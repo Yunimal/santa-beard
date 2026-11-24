@@ -2,6 +2,8 @@
 import { useState, useEffect } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { PaperLines } from "./LetterOverlay";
+import { OverlayDebugLabel } from "./OverlayDebugLabel";
+import { devLog } from "@/lib/devMode";
 import { ShareSheet } from "./ShareSheet";
 import { playTick } from "@/lib/sfxAudio";
 import { SaveWishButton } from "./SaveWishButton";
@@ -152,6 +154,11 @@ export function FinishOverlay() {
     return () => clearTimeout(t);
   }, [toast]);
 
+  useEffect(() => {
+    devLog(`[오버레이] FinishOverlay mount, phase=${useGameStore.getState().phase}`);
+    return () => devLog(`[오버레이] FinishOverlay unmount, phase=${useGameStore.getState().phase}`);
+  }, []);
+
   if (phase !== "finish") return null;
 
 
@@ -192,6 +199,7 @@ export function FinishOverlay() {
         }}
       >
         <PaperLines lineHeight={32} />
+        <OverlayDebugLabel name="FinishOverlay" phase={phase} />
 
         <div style={{ position: "relative", zIndex: 1 }}>
           {/* 미니 수염 */}

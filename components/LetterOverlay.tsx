@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { getDeviceId, saveMyWish, saveMyWishMapping } from "@/lib/deviceId";
 import { devHeaders, devLog, timing } from "@/lib/devMode";
+import { OverlayDebugLabel } from "./OverlayDebugLabel";
 import { retryFetch } from "@/lib/networkUtils";
 import { unlockAudio } from "@/lib/murmurAudio";
 import { playTick } from "@/lib/sfxAudio";
@@ -281,9 +282,20 @@ export function LetterOverlay() {
     return () => clearTimeout(t);
   }, [phase]);
 
-  // 예상치 않은 페이즈(revisit 등)로 전환 시 편지 페이드아웃
+  // 예상치 않은 페이즈로 전환 시 편지 처리
   useEffect(() => {
     if (phase === "intro" || phase === "writing" || phase === "sent") return;
+    // floor 이후(WishReadOverlay 등이 뜰 수 있는 구간): 즉시 언마운트 — 겹침 방지
+    // phase 전환마다 750ms 타이머가 리셋되면 reading 중에도 카드가 DOM에 남아 삐져나옴
+    if (
+      phase === "floor"   || phase === "reading"      || phase === "replying" ||
+      phase === "sending_reply" || phase === "replied" || phase === "finish"  ||
+      phase === "revisit" || phase === "dismissing"   || phase === "crisis"
+    ) {
+      setAnimState("gone");
+      return;
+    }
+    // pulled, receipt: letterSend 애니메이션 유지
     setAnimState((s) => (s === "gone" ? "gone" : "sending"));
     const t = setTimeout(() => setAnimState("gone"), 750);
     return () => clearTimeout(t);
@@ -301,6 +313,11 @@ export function LetterOverlay() {
     if (shakeCount === 0) return;
     applyShake();
   }, [shakeCount, applyShake]);
+
+  useEffect(() => {
+    devLog(`[오버레이] LetterOverlay mount, phase=${useGameStore.getState().phase}`);
+    return () => devLog(`[오버레이] LetterOverlay unmount, phase=${useGameStore.getState().phase}`);
+  }, []);
 
   const handleSend = async () => {
     devLog(`[보내기] 호출 — text="${text.slice(0, 20)}${text.length > 20 ? "…" : ""}", empty=${!text.trim()}, apiPending=${apiPending}, hasPointerDown=${hasPointerDownRef.current}`);
@@ -425,6 +442,7 @@ export function LetterOverlay() {
         onClick={phase === "intro" ? () => advanceToWriting() : (e) => e.stopPropagation()}
       >
         <PaperLines lineHeight={32} />
+        <OverlayDebugLabel name="LetterOverlay" phase={phase} />
 
         {/* 콘텐츠 크로스페이드 */}
         <div

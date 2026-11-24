@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { devLog, timing } from "@/lib/devMode";
+import { OverlayDebugLabel } from "./OverlayDebugLabel";
 import { LETTER_FONT, UI_FONT } from "@/lib/fonts";
 import { playReceipt, playTick } from "@/lib/sfxAudio";
 
@@ -149,6 +150,11 @@ function CardContent() {
   const mountRef = useRef(performance.now());
   const dataReadyMsRef = useRef(-1);
   const fontReadyMsRef = useRef(-1);
+
+  useEffect(() => {
+    devLog(`[오버레이] StrandInfoCard mount, phase=${useGameStore.getState().phase}`);
+    return () => devLog(`[오버레이] StrandInfoCard unmount, phase=${useGameStore.getState().phase}`);
+  }, []);
 
   // 마운트: 타이밍 시작 + 폰트 비동기 로딩 시작
   useEffect(() => {
@@ -301,10 +307,12 @@ function CardContent() {
         {/* 카드 본체 */}
         <div
           style={{
+            position: "relative",
             background: CARD_BG,
             padding: "16px 24px 20px",
           }}
         >
+          <OverlayDebugLabel name="StrandInfoCard" phase={useGameStore.getState().phase} />
           {/* 1. 작은 라벨 */}
           <div
             style={{

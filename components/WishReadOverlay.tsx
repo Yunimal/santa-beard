@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { getDeviceId } from "@/lib/deviceId";
 import { devHeaders, devLog } from "@/lib/devMode";
+import { OverlayDebugLabel } from "./OverlayDebugLabel";
 import { retryFetch } from "@/lib/networkUtils";
 import { PaperLines } from "./LetterOverlay";
 import { CrisisOverlay } from "./CrisisOverlay";
@@ -37,6 +38,10 @@ export function WishReadOverlay() {
   const [replyError, setReplyError] = useState<ReplyError>(null);
   const [reportFlow, setReportFlow] = useState<ReportFlow>(null);
   const [selectedReason, setSelectedReason] = useState("");
+  // 답장 입력 모드 전환 — phase 대신 이 state로 아래쪽 섹션 애니메이션 제어
+  const [showInput, setShowInput] = useState(
+    () => phase === "replying" || phase === "sending_reply"
+  );
   const dismissFiredRef = useRef(false);
   const inputRef        = useRef<HTMLInputElement>(null);
 
@@ -56,12 +61,17 @@ export function WishReadOverlay() {
     setAnimState("flying");
   }, [phase]);
 
-  // 답장 입력창 자동 포커스
+  // 답장 입력창 자동 포커스 — 아래쪽 애니메이션(0.3s) 완료 후
   useEffect(() => {
-    if (phase !== "replying") return;
-    const t = setTimeout(() => inputRef.current?.focus(), 80);
+    if (!showInput) return;
+    const t = setTimeout(() => inputRef.current?.focus(), 320);
     return () => clearTimeout(t);
-  }, [phase]);
+  }, [showInput]);
+
+  useEffect(() => {
+    devLog(`[오버레이] WishReadOverlay mount, phase=${useGameStore.getState().phase}`);
+    return () => devLog(`[오버레이] WishReadOverlay unmount, phase=${useGameStore.getState().phase}`);
+  }, []);
 
   // 키보드 올라올 때 실제 보이는 영역 추적
   useEffect(() => {
@@ -82,17 +92,17 @@ export function WishReadOverlay() {
     };
   }, []);
 
-  // 답장 crisis 오버레이 (편지 위에 표시)
+  // 답장 crisis 오버레이
   if (replyError === "crisis") {
     return <CrisisOverlay onClose={() => { setReplyError(null); advanceToFinish(); }} />;
   }
 
-  // 편지를 보여줄 phase: reading, replying, sending_reply(날아가는 중)
   const isActive = phase === "reading" || phase === "replying" || phase === "sending_reply";
   if (!isActive || animState === "gone") return null;
 
-  const isReplying    = phase === "replying";
-  const keyboardOpen  = isReplying && vpHMax > 0 && vpH < vpHMax - 100;
+  // showInput 도 포함 — 키보드 열림 감지를 phase 전환 직후부터 정확히 추적
+  const isReplying   = showInput || phase === "replying" || phase === "sending_reply";
+  const keyboardOpen = isReplying && vpHMax > 0 && vpH < vpHMax - 100;
 
   const getAnimation = (): string => {
     if (animState === "flying")     return "letterReplyFly 1.1s ease-in forwards";
@@ -123,6 +133,12 @@ export function WishReadOverlay() {
   const handleDismiss = () => {
     if (sending) return;
     triggerDismiss();
+  };
+
+  // 답장 보내기 버튼 → 아래쪽만 부드럽게 교체
+  const handleStartReplying = () => {
+    setShowInput(true);
+    startReplying();
   };
 
   const handleReport = async (reason: string) => {
@@ -162,12 +178,11 @@ export function WishReadOverlay() {
       return;
     }
 
-    // 즉시 연출 시작 — 색 변경·효과 꺼짐·착지를 서버 응답 전에 바로 적용
     setAnimState("flying");
-    beginSendReply();  // phase = "sending_reply" → BeardFloor가 즉시 캔디 색 적용
+    beginSendReply();
 
     const returnWithError = (errorType: ReplyError, finishDelay?: number) => {
-      revertSendReply(); // 캔디 색·2단계 효과 되돌리기
+      revertSendReply();
       setAnimState("returning");
       setTimeout(() => {
         setSending(false);
@@ -202,7 +217,6 @@ export function WishReadOverlay() {
         } else if (res.status === 422 && data.error === "abusive") {
           returnWithError("abusive");
         } else if (res.status === 422 && data.error === "crisis") {
-          // crisis: 편지 돌아온 뒤 오버레이로 전환
           revertSendReply();
           setAnimState("returning");
           setTimeout(() => {
@@ -215,10 +229,8 @@ export function WishReadOverlay() {
         return;
       }
 
-      // 성공 → 답장 완료 처리
       setReplyResult();
     } catch {
-      // 네트워크 재시도 중 phase가 이미 넘어갔으면 조용히 무시
       const currentPhase = useGameStore.getState().phase;
       if (currentPhase === "sending_reply" || currentPhase === "replying") {
         returnWithError("retry");
@@ -249,9 +261,8 @@ export function WishReadOverlay() {
           borderRadius: 12,
           boxShadow:
             "0 10px 40px rgba(0,0,0,0.11), 0 2px 8px rgba(0,0,0,0.07), 0 0 0 1px rgba(180,150,100,0.08)",
-          padding: isReplying
-            ? (keyboardOpen ? "10px 24px 14px" : "20px 24px 14px")
-            : "28px 26px 24px",
+          // padding 고정 — phase 전환 시 카드 크기/위치가 튀지 않도록
+          padding: keyboardOpen ? "10px 24px 10px" : "20px 24px 14px",
           pointerEvents: "auto",
           animation: getAnimation(),
           opacity: animState === "entering" ? 0 : 1,
@@ -265,6 +276,7 @@ export function WishReadOverlay() {
         }}
       >
         <PaperLines lineHeight={32} />
+        <OverlayDebugLabel name="WishReadOverlay" phase={phase} />
 
         <div style={{ position: "relative", zIndex: 1 }}>
           {/* 헤더 */}
@@ -293,128 +305,36 @@ export function WishReadOverlay() {
             {selectedWish?.text}
           </p>
 
-          {/* 질문 */}
-          <p
+          {/* ── 아래쪽 섹션 A: 질문 + 버튼 (부드럽게 사라짐) ── */}
+          <div
             style={{
-              fontSize: 16,
-              color: "#7a5c3f",
-              margin: isReplying ? "0 0 8px" : "0 0 20px",
-              lineHeight: 1.6,
-              textAlign: "center",
-              fontFamily: "inherit",
+              display: "grid",
+              gridTemplateRows: showInput ? "0fr" : "1fr",
+              transition: "grid-template-rows 0.3s ease",
             }}
           >
-            이 사람의 산타가 되어주겠습니까?
-          </p>
-
-          {/* 오류 메시지 */}
-          {replyError && (
-            <p
+            <div
               style={{
-                fontSize: 13,
-                color: "#c0392b",
-                textAlign: "center",
-                lineHeight: 1.5,
-                margin: "0 0 12px",
-                fontFamily: "var(--font-geist-sans), sans-serif",
+                overflow: "hidden",
+                opacity: showInput ? 0 : 1,
+                transition: "opacity 0.2s ease",
+                pointerEvents: showInput ? "none" : "auto",
               }}
             >
-              {replyError === "full"
-                ? "앗, 다른 산타들이 먼저 답장을 다 채웠어요"
-                : replyError === "daily_limit"
-                  ? "오늘은 산타 수염이 너무 아파요. 내일 다시 와주세요"
-                  : replyError === "abusive"
-                    ? "산타가 전할 수 없는 답장이에요. 따뜻한 말로 다시 써주세요."
-                    : "산타가 잠깐 자리를 비웠어요. 다시 보내주세요"}
-            </p>
-          )}
-
-          {/* 답장 입력칸 (replying phase, 편지가 떠 있을 때만) */}
-          {phase === "replying" && animState === "floating" && (
-            <div style={{ marginBottom: 0 }}>
-              <input
-                ref={inputRef}
-                type="text"
-                value={replyText}
-                onChange={(e) => {
-                  if (replyError === "abusive") setReplyError(null);
-                  setReplyText(e.target.value.slice(0, MAX_REPLY));
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    handleSendReply();
-                  }
-                }}
-                onFocus={() => setInputFocused(true)}
-                onBlur={() => setInputFocused(false)}
-                placeholder="따뜻한 한 마디를 남겨주세요"
-                disabled={replyError === "full" || replyError === "daily_limit"}
+              {/* 질문 */}
+              <p
                 style={{
-                  width: "100%",
-                  border: "none",
-                  borderBottom: "1.5px solid rgba(165,140,100,0.35)",
-                  background: "transparent",
-                  outline: "none",
-                  fontSize: 17,
-                  lineHeight: "32px",
+                  fontSize: 16,
+                  color: "#7a5c3f",
+                  margin: "0 0 20px",
+                  lineHeight: 1.6,
+                  textAlign: "center",
                   fontFamily: "inherit",
-                  color: "#2d1a0e",
-                  padding: "0 2px",
-                  boxSizing: "border-box",
-                  caretColor: "#c0392b",
-                  touchAction: "manipulation",
-                }}
-              />
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  marginTop: 10,
                 }}
               >
-                <span
-                  style={{
-                    fontSize: 12,
-                    color: MAX_REPLY - replyText.length <= 20 ? "#c0392b" : "#b09070",
-                    fontFamily: "var(--font-geist-sans), sans-serif",
-                  }}
-                >
-                  {MAX_REPLY - replyText.length}자 남음
-                </span>
-                <button
-                  onPointerDown={() => playTick()}
-                  onClick={handleSendReply}
-                  disabled={!replyText.trim() || replyError === "full" || replyError === "daily_limit"}
-                  style={{
-                    padding: "9px 22px",
-                    borderRadius: 20,
-                    border: "none",
-                    background: (!replyText.trim() || replyError === "full" || replyError === "daily_limit")
-                      ? "rgba(0,0,0,0.08)"
-                      : "#c0392b",
-                    color: (!replyText.trim() || replyError === "full" || replyError === "daily_limit")
-                      ? "#bbb"
-                      : "white",
-                    fontSize: 14,
-                    fontWeight: 700,
-                    fontFamily: "var(--font-geist-sans), sans-serif",
-                    cursor: (!replyText.trim() || replyError === "full" || replyError === "daily_limit")
-                      ? "default"
-                      : "pointer",
-                    touchAction: "manipulation",
-                  }}
-                >
-                  보내기
-                </button>
-              </div>
-            </div>
-          )}
+                이 사람의 산타가 되어주겠습니까?
+              </p>
 
-          {/* 버튼 영역 (reading phase) */}
-          {phase === "reading" && (
-            <>
               {/* 신고 완료 */}
               {reportFlow === "reported" && (
                 <p
@@ -510,7 +430,7 @@ export function WishReadOverlay() {
                   <div style={{ display: "flex", gap: 10 }}>
                     <button
                       onPointerDown={() => playTick()}
-                      onClick={startReplying}
+                      onClick={handleStartReplying}
                       style={{
                         flex: 1,
                         padding: "11px 0",
@@ -565,8 +485,130 @@ export function WishReadOverlay() {
                   </div>
                 </>
               )}
-            </>
-          )}
+            </div>
+          </div>
+
+          {/* ── 아래쪽 섹션 B: 답장 입력 (부드럽게 등장) ── */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateRows: showInput ? "1fr" : "0fr",
+              transition: "grid-template-rows 0.3s ease 0.05s",
+            }}
+          >
+            <div
+              style={{
+                overflow: "hidden",
+                opacity: showInput ? 1 : 0,
+                transition: "opacity 0.2s ease 0.1s",
+              }}
+            >
+              {/* 오류 메시지 */}
+              {replyError && (
+                <p
+                  style={{
+                    fontSize: 13,
+                    color: "#c0392b",
+                    textAlign: "center",
+                    lineHeight: 1.5,
+                    margin: "0 0 12px",
+                    fontFamily: "var(--font-geist-sans), sans-serif",
+                  }}
+                >
+                  {replyError === "full"
+                    ? "앗, 다른 산타들이 먼저 답장을 다 채웠어요"
+                    : replyError === "daily_limit"
+                      ? "오늘은 산타 수염이 너무 아파요. 내일 다시 와주세요"
+                      : replyError === "abusive"
+                        ? "산타가 전할 수 없는 답장이에요. 따뜻한 말로 다시 써주세요."
+                        : "산타가 잠깐 자리를 비웠어요. 다시 보내주세요"}
+                </p>
+              )}
+
+              {/* 입력칸 — floating 상태일 때만 렌더 (날아가는 중엔 불필요) */}
+              {animState === "floating" && (
+                <div style={{ marginBottom: 0 }}>
+                  <input
+                    ref={inputRef}
+                    type="text"
+                    value={replyText}
+                    onChange={(e) => {
+                      if (replyError === "abusive") setReplyError(null);
+                      setReplyText(e.target.value.slice(0, MAX_REPLY));
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        handleSendReply();
+                      }
+                    }}
+                    onFocus={() => setInputFocused(true)}
+                    onBlur={() => setInputFocused(false)}
+                    placeholder="따뜻한 한 마디를 남겨주세요"
+                    disabled={replyError === "full" || replyError === "daily_limit"}
+                    style={{
+                      width: "100%",
+                      border: "none",
+                      borderBottom: "1.5px solid rgba(165,140,100,0.35)",
+                      background: "transparent",
+                      outline: "none",
+                      fontSize: 17,
+                      lineHeight: "32px",
+                      fontFamily: "inherit",
+                      color: "#2d1a0e",
+                      padding: "0 2px",
+                      boxSizing: "border-box",
+                      caretColor: "#c0392b",
+                      touchAction: "manipulation",
+                    }}
+                  />
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      marginTop: 10,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 12,
+                        color: MAX_REPLY - replyText.length <= 20 ? "#c0392b" : "#b09070",
+                        fontFamily: "var(--font-geist-sans), sans-serif",
+                      }}
+                    >
+                      {MAX_REPLY - replyText.length}자 남음
+                    </span>
+                    <button
+                      onPointerDown={() => playTick()}
+                      onClick={handleSendReply}
+                      disabled={!replyText.trim() || replyError === "full" || replyError === "daily_limit"}
+                      style={{
+                        padding: "9px 22px",
+                        borderRadius: 20,
+                        border: "none",
+                        background: (!replyText.trim() || replyError === "full" || replyError === "daily_limit")
+                          ? "rgba(0,0,0,0.08)"
+                          : "#c0392b",
+                        color: (!replyText.trim() || replyError === "full" || replyError === "daily_limit")
+                          ? "#bbb"
+                          : "white",
+                        fontSize: 14,
+                        fontWeight: 700,
+                        fontFamily: "var(--font-geist-sans), sans-serif",
+                        cursor: (!replyText.trim() || replyError === "full" || replyError === "daily_limit")
+                          ? "default"
+                          : "pointer",
+                        touchAction: "manipulation",
+                      }}
+                    >
+                      보내기
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </div>
