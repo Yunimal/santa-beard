@@ -4,6 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { useControls } from "leva";
 import * as THREE from "three";
 import { type Expression, EXPR } from "./santaExpressions";
+import { overlayStore } from "@/stores/overlayStore";
 
 // Santa.tsx가 head material에 주입하는 uniforms — 여기서 매 프레임 업데이트
 export type BlushUniforms = {
@@ -61,7 +62,10 @@ export function SantaCheeks({
   const opacity = useRef(EXPR["idle"].blushOpacity);
 
   useFrame((_, delta) => {
-    const target = EXPR[expression].blushOpacity;
+    const { pullTension, pullMaxIntensity } = overlayStore.get();
+    const target = expression === "pull1"
+      ? EXPR.pull1.blushOpacity * (pullTension * pullMaxIntensity)
+      : EXPR[expression].blushOpacity;
     const t = 1 - Math.exp(-15 * delta);
     opacity.current += (target - opacity.current) * t;
 

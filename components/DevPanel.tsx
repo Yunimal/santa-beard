@@ -2,10 +2,10 @@
 import { Expression } from "./Santa";
 
 const BUTTONS: { label: string; value: Expression }[] = [
-  { label: "기본",    value: "idle"  },
-  { label: "당기기1", value: "pull1" },
-  { label: "당기기2", value: "pull2" },
-  { label: "웃음",   value: "happy" },
+  { label: "기본",   value: "idle"  },
+  { label: "당기기", value: "pull1" },
+  { label: "웃음",  value: "happy" },
+  { label: "서운함", value: "sad"   },
 ];
 
 export function DevPanel({

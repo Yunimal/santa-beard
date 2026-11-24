@@ -4,6 +4,7 @@ type OverlayState = {
   pullState: PullState;
   pullStrandId: number;
   pullTension: number;
+  pullMaxIntensity: number;
   pullEndReason: "none" | "released" | "popped";
   pullFingerPos: [number, number, number];  // GLB 로컬 현재 손가락 위치
   pullGrabStartLocal: [number, number, number]; // GLB 로컬 잡은 순간 손가락 위치
@@ -22,6 +23,7 @@ let _state: OverlayState = {
   pullState: "idle",
   pullStrandId: -1,
   pullTension: 0,
+  pullMaxIntensity: 1.2,
   pullEndReason: "none",
   pullFingerPos: [0, 0, 0],
   pullGrabStartLocal: [0, 0, 0],

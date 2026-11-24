@@ -4,6 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { useControls } from "leva";
 import * as THREE from "three";
 import { type Expression, EXPR } from "./santaExpressions";
+import { overlayStore } from "@/stores/overlayStore";
 
 const MOUTH = {
   color:       "#c87c62",
@@ -73,8 +74,8 @@ export function SantaMouth({
   const exprDeltasRef = useRef<Record<Expression, MouthDelta>>({
     idle:  { dMouthYLeft: EXPR.idle.dMouthYLeft,  dMouthYLeftPeak: EXPR.idle.dMouthYLeftPeak,  dMouthYCenter: EXPR.idle.dMouthYCenter,  dMouthYRightPeak: EXPR.idle.dMouthYRightPeak,  dMouthYRight: EXPR.idle.dMouthYRight,  dMouthWidth: EXPR.idle.dMouthWidth,  dMouthY: EXPR.idle.dMouthY  },
     pull1: { dMouthYLeft: EXPR.pull1.dMouthYLeft, dMouthYLeftPeak: EXPR.pull1.dMouthYLeftPeak, dMouthYCenter: EXPR.pull1.dMouthYCenter, dMouthYRightPeak: EXPR.pull1.dMouthYRightPeak, dMouthYRight: EXPR.pull1.dMouthYRight, dMouthWidth: EXPR.pull1.dMouthWidth, dMouthY: EXPR.pull1.dMouthY },
-    pull2: { dMouthYLeft: EXPR.pull2.dMouthYLeft, dMouthYLeftPeak: EXPR.pull2.dMouthYLeftPeak, dMouthYCenter: EXPR.pull2.dMouthYCenter, dMouthYRightPeak: EXPR.pull2.dMouthYRightPeak, dMouthYRight: EXPR.pull2.dMouthYRight, dMouthWidth: EXPR.pull2.dMouthWidth, dMouthY: EXPR.pull2.dMouthY },
     happy: { dMouthYLeft: EXPR.happy.dMouthYLeft, dMouthYLeftPeak: EXPR.happy.dMouthYLeftPeak, dMouthYCenter: EXPR.happy.dMouthYCenter, dMouthYRightPeak: EXPR.happy.dMouthYRightPeak, dMouthYRight: EXPR.happy.dMouthYRight, dMouthWidth: EXPR.happy.dMouthWidth, dMouthY: EXPR.happy.dMouthY },
+    sad:   { dMouthYLeft: EXPR.sad.dMouthYLeft,   dMouthYLeftPeak: EXPR.sad.dMouthYLeftPeak,   dMouthYCenter: EXPR.sad.dMouthYCenter,   dMouthYRightPeak: EXPR.sad.dMouthYRightPeak,   dMouthYRight: EXPR.sad.dMouthYRight,   dMouthWidth: EXPR.sad.dMouthWidth,   dMouthY: EXPR.sad.dMouthY   },
   });
 
   const [exprMouth, setExprMouth] = useControls("현재 표정 조정", () => ({
@@ -117,13 +118,37 @@ export function SantaMouth({
   const rightCapRef = useRef<THREE.Mesh>(null);
 
   useFrame((_, delta) => {
-    const tYL  = mouthYLeft      + exprMouth.dMouthYLeft;
-    const tYLP = mouthYLeftPeak  + exprMouth.dMouthYLeftPeak;
-    const tYC  = mouthYCenter    + exprMouth.dMouthYCenter;
-    const tYRP = mouthYRightPeak + exprMouth.dMouthYRightPeak;
-    const tYR  = mouthYRight     + exprMouth.dMouthYRight;
-    const tW   = mouthWidth      + exprMouth.dMouthWidth;
-    const tPY  = mouthY          + exprMouth.dMouthY;
+    const { pullTension, pullMaxIntensity } = overlayStore.get();
+
+    // pull1: tension에 따라 idle → pull1(leva 조정값) 보간
+    let dYL: number, dYLP: number, dYC: number, dYRP: number, dYR: number, dW: number, dY: number;
+    if (expression === "pull1") {
+      const tension = pullTension * pullMaxIntensity;
+      const idleD = exprDeltasRef.current.idle;
+      dYL  = idleD.dMouthYLeft      + (exprMouth.dMouthYLeft      - idleD.dMouthYLeft)      * tension;
+      dYLP = idleD.dMouthYLeftPeak  + (exprMouth.dMouthYLeftPeak  - idleD.dMouthYLeftPeak)  * tension;
+      dYC  = idleD.dMouthYCenter    + (exprMouth.dMouthYCenter    - idleD.dMouthYCenter)    * tension;
+      dYRP = idleD.dMouthYRightPeak + (exprMouth.dMouthYRightPeak - idleD.dMouthYRightPeak) * tension;
+      dYR  = idleD.dMouthYRight     + (exprMouth.dMouthYRight     - idleD.dMouthYRight)     * tension;
+      dW   = idleD.dMouthWidth      + (exprMouth.dMouthWidth      - idleD.dMouthWidth)      * tension;
+      dY   = idleD.dMouthY          + (exprMouth.dMouthY          - idleD.dMouthY)          * tension;
+    } else {
+      dYL  = exprMouth.dMouthYLeft;
+      dYLP = exprMouth.dMouthYLeftPeak;
+      dYC  = exprMouth.dMouthYCenter;
+      dYRP = exprMouth.dMouthYRightPeak;
+      dYR  = exprMouth.dMouthYRight;
+      dW   = exprMouth.dMouthWidth;
+      dY   = exprMouth.dMouthY;
+    }
+
+    const tYL  = mouthYLeft      + dYL;
+    const tYLP = mouthYLeftPeak  + dYLP;
+    const tYC  = mouthYCenter    + dYC;
+    const tYRP = mouthYRightPeak + dYRP;
+    const tYR  = mouthYRight     + dYR;
+    const tW   = mouthWidth      + dW;
+    const tPY  = mouthY          + dY;
 
     const k = 1 - Math.exp(-15 * delta);
     const a = anim.current;

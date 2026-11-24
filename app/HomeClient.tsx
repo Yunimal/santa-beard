@@ -703,14 +703,17 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     }),
   });
 
-  const { pull2Threshold, urgentThresholdSec: urgentThresholdSecLeva } = useControls("산타 반응", {
-    pull2Threshold:     { value: 0.6, min: 0,  max: 1,  step: 0.01, label: "pull2 기준값" },
-    urgentThresholdSec: { value: 5,   min: 1,  max: 30, step: 0.5,  label: "긴급 메시지 기준 (초)" },
+  const { pullMaxIntensity, urgentThresholdSec: urgentThresholdSecLeva } = useControls("산타 반응", {
+    pullMaxIntensity:   { value: 1.2, min: 0.5, max: 2.0, step: 0.05, label: "최대 강도 배율" },
+    urgentThresholdSec: { value: 5,   min: 1,   max: 30,  step: 0.5,  label: "긴급 메시지 기준 (초)" },
   });
   // PullCoachOverlay는 사용자용 컴포넌트이므로 Leva 의존 대신 fallback 보장
   const urgentThresholdSec = urgentThresholdSecLeva ?? 5;
-  const pull2ThresholdRef = useRef(pull2Threshold);
-  useEffect(() => { pull2ThresholdRef.current = pull2Threshold; }, [pull2Threshold]);
+  const pullMaxIntensityRef = useRef(pullMaxIntensity);
+  useEffect(() => {
+    pullMaxIntensityRef.current = pullMaxIntensity;
+    overlayStore.update({ pullMaxIntensity });
+  }, [pullMaxIntensity]);
 
   const phase = useGameStore((s) => s.phase);
   const mountKey = useGameStore((s) => s.mountKey);
@@ -843,11 +846,11 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     return () => { clearTimeout(t0); clearTimeout(t1); clearTimeout(t2); };
   }, [phase]);
 
-  // "finish" (내려놓기로 왔을 때): 산타 살짝 시무룩
+  // "finish" (내려놓기로 왔을 때): 산타 서운함
   useEffect(() => {
     if (phase !== "finish") return;
     if (!useGameStore.getState().strandDismissed) return;
-    setExpression("pull1");
+    setExpression("sad");
     const t = setTimeout(() => setExpression("idle"), 2500);
     return () => clearTimeout(t);
   }, [phase]);
@@ -857,9 +860,8 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
       // "replied" 중에는 happy 표정 보호
       if (useGameStore.getState().phase === "replied") return;
       const { pullState, pullTension } = overlayStore.get();
-      if (pullState !== "grabbing") { setExpression("idle"); return; }
-      if (pullTension <= 0) { setExpression("idle"); return; }
-      setExpression(pullTension > pull2ThresholdRef.current ? "pull2" : "pull1");
+      if (pullState !== "grabbing" || pullTension <= 0) { setExpression("idle"); return; }
+      setExpression("pull1");
     });
   }, []);
 

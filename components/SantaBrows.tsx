@@ -4,6 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { useControls } from "leva";
 import * as THREE from "three";
 import { type Expression, EXPR } from "./santaExpressions";
+import { overlayStore } from "@/stores/overlayStore";
 
 const BROW = {
   color:  "#ffffff",
@@ -54,8 +55,8 @@ export function SantaBrows({
   const exprDeltasRef = useRef<Record<Expression, BrowDelta>>({
     idle:  { dBrowTiltZ: EXPR.idle.dBrowTiltZ,  dBrowGap: EXPR.idle.dBrowGap,  dBrowY: EXPR.idle.dBrowY,  dBrowCurve: EXPR.idle.dBrowCurve  },
     pull1: { dBrowTiltZ: EXPR.pull1.dBrowTiltZ, dBrowGap: EXPR.pull1.dBrowGap, dBrowY: EXPR.pull1.dBrowY, dBrowCurve: EXPR.pull1.dBrowCurve },
-    pull2: { dBrowTiltZ: EXPR.pull2.dBrowTiltZ, dBrowGap: EXPR.pull2.dBrowGap, dBrowY: EXPR.pull2.dBrowY, dBrowCurve: EXPR.pull2.dBrowCurve },
     happy: { dBrowTiltZ: EXPR.happy.dBrowTiltZ, dBrowGap: EXPR.happy.dBrowGap, dBrowY: EXPR.happy.dBrowY, dBrowCurve: EXPR.happy.dBrowCurve },
+    sad:   { dBrowTiltZ: EXPR.sad.dBrowTiltZ,   dBrowGap: EXPR.sad.dBrowGap,   dBrowY: EXPR.sad.dBrowY,   dBrowCurve: EXPR.sad.dBrowCurve   },
   });
 
   const [exprBrow, setExprBrow] = useControls("현재 표정 조정", () => ({
@@ -96,22 +97,40 @@ export function SantaBrows({
   const rightTubeRef = useRef<THREE.Mesh>(null);
 
   useFrame((_, delta) => {
-    const e = EXPR[expression];
-    const baseTiltZ    = browTiltZ + exprBrow.dBrowTiltZ;
-    const asymDelta    = e.browAsymDelta * browAsym;
+    const { pullTension, pullMaxIntensity } = overlayStore.get();
+
+    // pull1: tension에 따라 idle → pull1(leva 조정값) 보간
+    let dTiltZ: number, dGap: number, dY: number, dCurve: number, asymDelta: number;
+    if (expression === "pull1") {
+      const tension = pullTension * pullMaxIntensity;
+      const idleD = exprDeltasRef.current.idle;
+      dTiltZ    = idleD.dBrowTiltZ + (exprBrow.dBrowTiltZ - idleD.dBrowTiltZ) * tension;
+      dGap      = idleD.dBrowGap   + (exprBrow.dBrowGap   - idleD.dBrowGap)   * tension;
+      dY        = idleD.dBrowY     + (exprBrow.dBrowY     - idleD.dBrowY)     * tension;
+      dCurve    = idleD.dBrowCurve + (exprBrow.dBrowCurve - idleD.dBrowCurve) * tension;
+      asymDelta = EXPR.pull1.browAsymDelta * tension * browAsym;
+    } else {
+      dTiltZ    = exprBrow.dBrowTiltZ;
+      dGap      = exprBrow.dBrowGap;
+      dY        = exprBrow.dBrowY;
+      dCurve    = exprBrow.dBrowCurve;
+      asymDelta = EXPR[expression].browAsymDelta * browAsym;
+    }
+
+    const baseTiltZ    = browTiltZ + dTiltZ;
     const targetTiltZL = baseTiltZ + asymDelta;
     const targetTiltZR = baseTiltZ - asymDelta;
-    const targetGap    = browGap  + exprBrow.dBrowGap;
-    const targetY      = browY    + exprBrow.dBrowY;
-    const targetCurve  = browCurve + exprBrow.dBrowCurve;
+    const targetGap    = browGap  + dGap;
+    const targetY      = browY    + dY;
+    const targetCurve  = browCurve + dCurve;
 
-    const t = 1 - Math.exp(-15 * delta);
+    const k = 1 - Math.exp(-15 * delta);
     const a = anim.current;
-    a.tiltZL += (targetTiltZL - a.tiltZL) * t;
-    a.tiltZR += (targetTiltZR - a.tiltZR) * t;
-    a.gap    += (targetGap    - a.gap)    * t;
-    a.y      += (targetY      - a.y)      * t;
-    a.curve  += (targetCurve  - a.curve)  * t;
+    a.tiltZL += (targetTiltZL - a.tiltZL) * k;
+    a.tiltZR += (targetTiltZR - a.tiltZR) * k;
+    a.gap    += (targetGap    - a.gap)    * k;
+    a.y      += (targetY      - a.y)      * k;
+    a.curve  += (targetCurve  - a.curve)  * k;
 
     if (leftRef.current) {
       leftRef.current.position.x = faceX - BROW.x - a.gap;
