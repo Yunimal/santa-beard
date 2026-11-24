@@ -26,8 +26,9 @@ import {
   clearMyWishes,
 } from "@/lib/deviceId";
 import { isDevMode, setDevKey, clearDevKey, devHeaders, devLog } from "@/lib/devMode";
-import { isMuted, setMuted } from "@/lib/murmurAudio";
+import { isMuted, setMuted, unlockAudio } from "@/lib/murmurAudio";
 import { playHappyDing, playTick, sfxParams } from "@/lib/sfxAudio";
+import { startBgMusic, stopBgMusic, resumeBgMusic, setBgMusicVolume, setBgMusicEnabled, setBgTempoMultiplier } from "@/lib/bgMusic";
 
 interface HomeClientProps {
   shareFrom?: number | null;
@@ -461,6 +462,11 @@ function SoundToggleButton() {
     const next = !muted;
     setMuted(next);
     setMutedState(next);
+    if (next) {
+      stopBgMusic(600);
+    } else {
+      resumeBgMusic();
+    }
   };
 
   return (
@@ -601,13 +607,91 @@ function RevisitNoReplyCard() {
   );
 }
 
+// ── 재방문 답장 도착 인터스티셜 ───────────────────────────────────────────────
+function RevisitReplyInterstitial({ onConfirm }: { onConfirm: () => void }) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setVisible(true), 80);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div
+      onClick={onConfirm}
+      style={{
+        position: "fixed",
+        inset: 0,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        zIndex: 450,
+        cursor: "pointer",
+        touchAction: "manipulation",
+        opacity: visible ? 1 : 0,
+        transition: "opacity 0.5s ease",
+      }}
+    >
+      <div
+        style={{
+          textAlign: "center",
+          padding: "18px 48px",
+          borderRadius: 10,
+          background: "rgba(255,255,255,0.5)",
+        }}
+      >
+        <p style={{
+          fontSize: 20,
+          color: "#3d2b1f",
+          margin: "0 0 8px",
+          lineHeight: 1.4,
+          whiteSpace: "nowrap",
+          fontFamily: "var(--font-letter), 'Gaegu', cursive",
+        }}>
+          답장이 도착했어요
+        </p>
+        <p style={{
+          fontSize: 12,
+          color: "rgba(0,0,0,0.45)",
+          margin: 0,
+          fontFamily: "var(--font-geist-sans), sans-serif",
+        }}>
+          탭해서 확인하기
+        </p>
+      </div>
+    </div>
+  );
+}
+
 // ── 메인 페이지 ──────────────────────────────────────────────────────────────
 export function HomeClient({ shareFrom }: HomeClientProps) {
   const [expression, setExpression] = useState<Expression>("idle");
   const [paintMode, setPaintMode]   = useState(false);
   const [devMode, setDevMode]       = useState(false);
 
+  // 입장 모드: checking=API 대기, normal=첫방문/재방문(답장 없음), reply=재방문(답장 있음)
+  // → 초기값을 토큰 유무로 결정해서 첫 방문 시 checking 단계를 건너뜀
+  const [entryMode, setEntryMode] = useState<"checking" | "normal" | "reply">(() => {
+    if (typeof window === "undefined") return "checking";
+    return getMyWishTokens().length === 0 ? "normal" : "checking";
+  });
+  const [replyData, setReplyData] = useState<{ wishes: MyWishData[]; readIds: number[] } | null>(null);
+
   const cameraCmd = useRef<"floor" | "santa" | null>(null);
+
+  // ── 전역 첫 인터랙션: 오디오 잠금 해제 + BGM 시작 ────────────────────────
+  useEffect(() => {
+    const handleFirst = () => {
+      unlockAudio();
+      startBgMusic(2000);
+      window.removeEventListener("pointerdown", handleFirst, true);
+      window.removeEventListener("keydown",     handleFirst, true);
+    };
+    window.addEventListener("pointerdown", handleFirst, true);
+    window.addEventListener("keydown",     handleFirst, true);
+    return () => {
+      window.removeEventListener("pointerdown", handleFirst, true);
+      window.removeEventListener("keydown",     handleFirst, true);
+    };
+  }, []);
 
   useControls("개발", {
     "처음부터 다시": button(() => useGameStore.getState().reset()),
@@ -629,6 +713,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
   useEffect(() => { pull2ThresholdRef.current = pull2Threshold; }, [pull2Threshold]);
 
   const phase = useGameStore((s) => s.phase);
+  const mountKey = useGameStore((s) => s.mountKey);
   const enterRevisit = useGameStore((s) => s.enterRevisit);
 
   // ── 안드로이드 꾹 누르기 메뉴 전역 차단 (input/textarea 제외) ──────────
@@ -711,12 +796,29 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
       .then((data: { wishes: MyWishData[] }) => {
         if (data.wishes && data.wishes.length > 0) {
           const readIds = Array.from(getReadReplyIds());
-          enterRevisit(data.wishes, readIds);
+          const hasReplies = data.wishes.some((w) => w.reply_count > 0);
+          if (hasReplies) {
+            setReplyData({ wishes: data.wishes, readIds });
+            setEntryMode("reply");
+          } else {
+            setEntryMode("normal");
+            enterRevisit(data.wishes, readIds);
+          }
+        } else {
+          setEntryMode("normal");
         }
       })
-      .catch(() => {});
+      .catch(() => { setEntryMode("normal"); });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // "소원 또 빌기" — 새 소원 사이클이 시작되면(mountKey 증가) normal 모드로 복귀
+  const prevMountKeyRef = useRef(mountKey);
+  useEffect(() => {
+    if (mountKey === prevMountKeyRef.current) return;
+    prevMountKeyRef.current = mountKey;
+    setEntryMode("normal");
+  }, [mountKey]);
 
   // ── sending_reply → 1.15초 뒤 replied (편지 날아가는 동안 카메라 바닥 유지)
   useEffect(() => {
@@ -819,6 +921,21 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
       tickFreq:   { value: 1700, min: 800,  max: 4000, step: 50,    label: "음 높이 Hz" },
     }),
   });
+  const { bgEnabled, bgVolume, bgTempo } = useControls("배경음악", {
+    bgEnabled: { value: true,  label: "켜기/끄기" },
+    bgVolume:  { value: 0.08,  min: 0,   max: 0.5, step: 0.005, label: "볼륨" },
+    bgTempo:   { value: 1.0,   min: 0.5, max: 2.0, step: 0.05,  label: "템포 배율" },
+  });
+  useEffect(() => {
+    setBgMusicEnabled(bgEnabled);
+  }, [bgEnabled]);
+  useEffect(() => {
+    setBgMusicVolume(bgVolume);
+  }, [bgVolume]);
+  useEffect(() => {
+    setBgTempoMultiplier(bgTempo);
+  }, [bgTempo]);
+
   useEffect(() => {
     sfxParams.receiptVolume    = receiptVolume;
     sfxParams.receiptCount     = receiptCount;
@@ -865,7 +982,16 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
         }}>DEV</div>
       )}
       <SoundToggleButton />
-      <LetterOverlayMounted />
+      {entryMode === "reply" && replyData && (
+        <RevisitReplyInterstitial
+          onConfirm={() => {
+            const { wishes, readIds } = replyData;
+            setReplyData(null);       // 인터스티셜 숨기기
+            enterRevisit(wishes, readIds); // entryMode는 "reply"로 유지 → 편지 절대 안 뜸
+          }}
+        />
+      )}
+      {entryMode === "normal" && <LetterOverlayMounted />}
       <WishReadOverlayMounted />
       <NoMatchOverlay />
       <FinishOverlay />

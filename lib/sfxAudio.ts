@@ -6,6 +6,7 @@
 // playTick():       "띡" 클릭음 (탭/버튼)
 
 import { isMuted } from "./murmurAudio";
+import { duckBgMusic } from "./bgMusic";
 
 export interface SfxParams {
   receiptVolume:    number;
@@ -144,6 +145,7 @@ export function playReceipt(): void {
     }
   };
 
+  duckBgMusic(2200);
   if (ctx.state === "suspended") {
     ctx.resume().then(run).catch(() => {});
   } else {
@@ -180,6 +182,7 @@ export function playErrorBuzz(): void {
     }
   };
 
+  duckBgMusic(900);
   if (ctx.state === "suspended") {
     ctx.resume().then(run).catch(() => {});
   } else {
@@ -308,6 +311,7 @@ export function playHappyDing(): void {
     osc2.start(now); osc2.stop(now + 0.5);
   };
 
+  duckBgMusic(1800);
   if (ctx.state === "suspended") {
     ctx.resume().then(run).catch(() => {});
   } else {

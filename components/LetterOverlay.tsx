@@ -5,6 +5,7 @@ import { getDeviceId, saveMyWish, saveMyWishMapping } from "@/lib/deviceId";
 import { devHeaders, devLog } from "@/lib/devMode";
 import { unlockAudio } from "@/lib/murmurAudio";
 import { playErrorBuzz, playTick } from "@/lib/sfxAudio";
+import { startBgMusic, isBgMusicStarted } from "@/lib/bgMusic";
 import { LETTER_FONT, UI_FONT } from "@/lib/fonts";
 
 type AnimState = "entering" | "floating" | "shaking" | "sending" | "gone";
@@ -379,7 +380,11 @@ export function LetterOverlay() {
         cursor: phase === "intro" ? "pointer" : "default",
       }}
       onPointerDown={phase === "intro" ? () => playTick() : undefined}
-      onClick={phase === "intro" ? () => { unlockAudio(); advanceToWriting(); } : undefined}
+      onClick={phase === "intro" ? () => {
+        unlockAudio();
+        if (!isBgMusicStarted()) setTimeout(() => startBgMusic(2000), 50);
+        advanceToWriting();
+      } : undefined}
     >
       {/* 편지지 카드 */}
       <div

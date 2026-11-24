@@ -22,6 +22,15 @@ const LOOKAHEAD = 0.25; // 250ms 앞서 스케줄링
 
 const _callbacks: Set<() => void> = new Set();
 
+type MurmurListener = { onStart: () => void; onStop: () => void };
+const _murmurListeners: Set<MurmurListener> = new Set();
+
+export function addMurmurListener(onStart: () => void, onStop: () => void): () => void {
+  const entry: MurmurListener = { onStart, onStop };
+  _murmurListeners.add(entry);
+  return () => { _murmurListeners.delete(entry); };
+}
+
 // ── leva로 조절할 파라미터 (MurmurScheduler에서 동기화) ─────────────────────────
 export interface MurmurParams {
   freqMin:            number; // Hz — 구절 기준 음 최저
@@ -187,6 +196,7 @@ export function startMurmur(fadeInMs = 80): void {
   mg.gain.exponentialRampToValueAtTime(targetVol, ctx.currentTime + fadeInSec);
 
   devLog(`[웅얼거림] 시작: 페이드인 ${fadeInMs}ms, 목표 볼륨 ${targetVol.toFixed(4)}`);
+  _murmurListeners.forEach(l => { try { l.onStart(); } catch { /* ignore */ } });;
 
   // 개발 모드: 페이드인 동안 0.5초마다 현재 gain 값 출력
   if (_devLogIntervalId) clearInterval(_devLogIntervalId);
@@ -205,6 +215,7 @@ export function startMurmur(fadeInMs = 80): void {
 export function stopMurmur(fadeOutMs = 80): void {
   _stopRequested = true;
   _fadeInUntilAudioTime = 0;
+  _murmurListeners.forEach(l => { try { l.onStop(); } catch { /* ignore */ } });
   if (_devLogIntervalId) { clearInterval(_devLogIntervalId); _devLogIntervalId = null; }
   const ctx = getCtx();
   if (!ctx || !_masterGain) return;
