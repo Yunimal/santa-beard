@@ -7,6 +7,7 @@ import { unlockAudio } from "@/lib/murmurAudio";
 import { playTick } from "@/lib/sfxAudio";
 import { startBgMusic, isBgMusicStarted } from "@/lib/bgMusic";
 import { LETTER_FONT, UI_FONT } from "@/lib/fonts";
+import { useFontReady } from "@/lib/useFontReady";
 
 type AnimState = "entering" | "floating" | "shaking" | "sending" | "gone";
 
@@ -223,6 +224,7 @@ function WritingContent({
 
 // ── 메인 편지 오버레이 ────────────────────────────────────────────────────────
 export function LetterOverlay() {
+  const fontReady       = useFontReady();
   const phase           = useGameStore((s) => s.phase);
   const shakeCount      = useGameStore((s) => s.shakeCount);
   const advanceToWriting = useGameStore((s) => s.advanceToWriting);
@@ -350,6 +352,7 @@ export function LetterOverlay() {
   };
 
   if (animState === "gone") return null;
+  if (!fontReady) return null;
 
   const getAnimation = (): string => {
     if (animState === "sending")  return "letterSend 0.75s ease-in forwards";

@@ -1,8 +1,23 @@
 @import "tailwindcss";
 
+/* 손글씨 폰트: next/font/local이 --font-letter 변수를 주입하기 전까지 fallback */
+@font-face {
+  font-family: "GaeguLetter";
+  src: url("/fonts/Gaegu-Regular.woff2") format("woff2"),
+       url("/fonts/Gaegu-Regular.ttf")   format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: block;
+  ascent-override:   95%;
+  descent-override:  25%;
+  line-gap-override: 0%;
+}
+
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  /* 직접 font-family name 참조용 — leva 보정 중 덮어쓸 때도 이걸 씀 */
+  --font-gaegu-name: "GaeguLetter";
 }
 
 @theme inline {

@@ -4,6 +4,7 @@ import { Canvas, useThree, useFrame } from "@react-three/fiber";
 import { OrbitControls, Environment } from "@react-three/drei";
 import { useControls, button, folder, Leva } from "leva";
 import * as THREE from "three";
+import { useFontReady } from "@/lib/useFontReady";
 import { Santa, Expression } from "@/components/Santa";
 import { BeardFloor } from "@/components/BeardFloor";
 import { DevPanel } from "@/components/DevPanel";
@@ -621,6 +622,40 @@ function RevisitNoReplyCard() {
   );
 }
 
+// ── 폰트 메트릭스 leva 컨트롤러 (dev 전용) ──────────────────────────────────
+function FontMetricsController() {
+  const { ascentOverride, descentOverride, lineGapOverride } = useControls("폰트 메트릭스", {
+    ascentOverride:   { value: 95,  min: 50,  max: 150, step: 1, label: "ascent-override (%)" },
+    descentOverride:  { value: 25,  min: 0,   max: 80,  step: 1, label: "descent-override (%)" },
+    lineGapOverride:  { value: 0,   min: 0,   max: 50,  step: 1, label: "line-gap-override (%)" },
+  });
+
+  useEffect(() => {
+    const id = "gaegu-metrics-override";
+    let el = document.getElementById(id) as HTMLStyleElement | null;
+    if (!el) {
+      el = document.createElement("style");
+      el.id = id;
+      document.head.appendChild(el);
+    }
+    el.textContent = `
+      @font-face {
+        font-family: "GaeguLetter";
+        src: url("/fonts/Gaegu-Regular.woff2") format("woff2"),
+             url("/fonts/Gaegu-Regular.ttf")   format("truetype");
+        font-weight: 400 700;
+        font-style: normal;
+        font-display: block;
+        ascent-override:   ${ascentOverride}%;
+        descent-override:  ${descentOverride}%;
+        line-gap-override: ${lineGapOverride}%;
+      }
+    `;
+  }, [ascentOverride, descentOverride, lineGapOverride]);
+
+  return null;
+}
+
 // ── 재방문 답장 도착 인터스티셜 ───────────────────────────────────────────────
 function RevisitReplyInterstitial({ onConfirm }: { onConfirm: () => void }) {
   const [visible, setVisible] = useState(false);
@@ -1018,9 +1053,12 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
   const dismissHoldSecRef = useRef(dismissHoldSec ?? 1.8);
   useEffect(() => { dismissHoldSecRef.current = dismissHoldSec ?? 1.8; }, [dismissHoldSec]);
 
+  const fontReady = useFontReady();
+
   return (
     <div style={{ width: "100vw", height: "100vh", background: "#fffbea", touchAction: "none", overflow: "hidden" }}>
       <Leva hidden={!devMode} />
+      <FontMetricsController />
       {devMode && <DevPanel expression={expression} onSelect={setExpression} />}
       <FloorMurmurOverlay />
       {devMode && <GrabDebugOverlay />}
@@ -1039,7 +1077,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
         }}>DEV</div>
       )}
       <SoundToggleButton />
-      {entryMode === "reply" && replyData && (
+      {entryMode === "reply" && replyData && fontReady && (
         <RevisitReplyInterstitial
           onConfirm={() => {
             onFloorArrivedRef.current = () => playCashierChime();

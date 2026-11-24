@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Gaegu } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -12,11 +13,17 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const gaegu = Gaegu({
-  weight: ["400", "700"],
-  subsets: ["latin"],
-  preload: false,
+const gaegu = localFont({
+  src: "../public/fonts/Gaegu-Regular.woff2",
   variable: "--font-letter",
+  display: "block",
+  preload: true,
+  adjustFontFallback: false,
+  declarations: [
+    { prop: "ascent-override",   value: "95%" },
+    { prop: "descent-override",  value: "25%" },
+    { prop: "line-gap-override", value: "0%"  },
+  ],
 });
 
 export const metadata: Metadata = {

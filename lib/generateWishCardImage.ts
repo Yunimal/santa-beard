@@ -74,7 +74,7 @@ export async function generateWishCardImage({
   strandThickness: number;
   strandCurl: number;
 }): Promise<Blob> {
-  const gaeguFace = new FontFace(HAND, "url(/fonts/Gaegu-Regular.ttf)");
+  const gaeguFace = new FontFace(HAND, "url(/fonts/Gaegu-Regular.woff2) format('woff2'), url(/fonts/Gaegu-Regular.ttf) format('truetype')");
   await gaeguFace.load();
   document.fonts.add(gaeguFace);
   await document.fonts.ready;
