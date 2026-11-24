@@ -31,11 +31,7 @@ export async function generateLetterImage({
   wishText: string;
   replyText: string;
 }): Promise<Blob> {
-  // Load Gaegu from local file — avoids cross-origin / font-not-loaded issues
-  const gaeguFace = new FontFace(HAND, "url(/fonts/Gaegu-Regular.woff2) format('woff2'), url(/fonts/Gaegu-Regular.ttf) format('truetype')");
-  await gaeguFace.load();
-  document.fonts.add(gaeguFace);
-  // Also wait for Pretendard (loaded via CDN in layout.tsx) to settle
+  await document.fonts.load(`400 1em ${HAND}`, "가나다");
   await document.fonts.ready;
 
   const W = 1080;

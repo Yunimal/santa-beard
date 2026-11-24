@@ -16,7 +16,7 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
-  /* 직접 font-family name 참조용 — leva 보정 중 덮어쓸 때도 이걸 씀 */
+  --font-letter: GaeguLetter;
   --font-gaegu-name: "GaeguLetter";
 }
 

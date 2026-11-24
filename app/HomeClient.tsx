@@ -1143,7 +1143,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
   return (
     <div style={{ width: "100vw", height: "100vh", background: "#fffbea", touchAction: "none", overflow: "hidden" }}>
       <Leva hidden={!devMode} />
-      <FontMetricsController />
+      {devMode && <FontMetricsController />}
       {devMode && <DevPanel expression={expression} onSelect={setExpression} />}
       <FloorMurmurOverlay />
       {devMode && <GrabDebugOverlay />}

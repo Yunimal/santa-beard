@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import localFont from "next/font/local";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -11,19 +10,6 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
-});
-
-const gaegu = localFont({
-  src: "../public/fonts/Gaegu-Regular.woff2",
-  variable: "--font-letter",
-  display: "block",
-  preload: true,
-  adjustFontFallback: false,
-  declarations: [
-    { prop: "ascent-override",   value: "95%" },
-    { prop: "descent-override",  value: "25%" },
-    { prop: "line-gap-override", value: "0%"  },
-  ],
 });
 
 export const metadata: Metadata = {
@@ -48,9 +34,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} ${gaegu.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head>
+        <link
+          rel="preload"
+          as="font"
+          href="/fonts/Gaegu-Regular.woff2"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
         <link
           rel="stylesheet"
           href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css"
