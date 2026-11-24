@@ -4,7 +4,7 @@ import type { WishItem } from "@/components/mockWishes";
 export type GamePhase =
   | "intro" | "writing" | "sent" | "pulled" | "receipt"
   | "floor" | "reading" | "replying" | "sending_reply" | "replied" | "finish"
-  | "revisit" | "crisis";
+  | "revisit" | "crisis" | "dismissing";
 
 export interface MyWishReply {
   id: number;
@@ -74,6 +74,7 @@ interface GameState {
   openSelectedWish: (wish: WishItem) => void;
   startReplying: () => void;
   dismissWish: () => void;
+  completeDismiss: () => void;
   beginSendReply: () => void;
   revertSendReply: () => void;
   sendReply: () => void;
@@ -155,7 +156,8 @@ export const useGameStore = create<GameState>((set) => ({
   setMatchedWish:     (wish) => set({ selectedWish: wish }),
   openSelectedWish:   (wish) => set({ phase: "reading", selectedWish: wish }),
   startReplying:      () => set({ phase: "replying" }),
-  dismissWish:        () => set({ phase: "finish", strandDismissed: true }),
+  dismissWish:        () => set({ phase: "dismissing", strandDismissed: true }),
+  completeDismiss:    () => set({ phase: "finish" }),
   beginSendReply:     () => set({ phase: "sending_reply" }),
   revertSendReply:    () => set((s) => ({ phase: "replying", replyReverted: s.replyReverted + 1 })),
   sendReply:          () => set({ phase: "replied" }),

@@ -25,6 +25,8 @@ export interface SfxParams {
   thudFreq:         number;
   tickVolume:       number;
   tickFreq:         number;
+  dismissSadVolume: number;
+  dismissSadPitch:  number;
 }
 
 export const sfxParams: SfxParams = {
@@ -44,6 +46,8 @@ export const sfxParams: SfxParams = {
   thudFreq:         150,
   tickVolume:       0.15,
   tickFreq:         1700,
+  dismissSadVolume: 0.18,
+  dismissSadPitch:  1.1,
 };
 
 let _ctx: AudioContext | null = null;
@@ -274,23 +278,19 @@ export function playTick(): void {
   }
 }
 
-// 카메라 전환 완료 후 "띵!" — 울림 약 1초
-export function playHappyDing(): void {
-  if (isMuted()) return;
+// 공통 "띵" 합성 — vol: 최대 볼륨, pitch: 1300 Hz 기준 배율
+function _playDing(vol: number, pitch: number): void {
   const ctx = getCtx();
   if (!ctx) return;
 
   const run = () => {
     if (ctx.state !== "running") return;
-    const p    = sfxParams;
     const now  = ctx.currentTime;
-    const freq = 1300 * p.dingPitch;
-    const vol  = p.dingVolume;
+    const freq = 1300 * pitch;
 
     const osc1 = ctx.createOscillator();
     osc1.type = "sine";
     osc1.frequency.value = freq;
-
     const env1 = ctx.createGain();
     env1.gain.setValueAtTime(0, now);
     env1.gain.linearRampToValueAtTime(vol, now + 0.006);
@@ -299,14 +299,12 @@ export function playHappyDing(): void {
     const osc2 = ctx.createOscillator();
     osc2.type = "sine";
     osc2.frequency.value = freq * 2.1;
-
     const env2 = ctx.createGain();
     env2.gain.setValueAtTime(vol * 0.28, now);
     env2.gain.setTargetAtTime(0.0001, now, 0.08);
 
     osc1.connect(env1); env1.connect(ctx.destination);
     osc2.connect(env2); env2.connect(ctx.destination);
-
     osc1.start(now); osc1.stop(now + 1.3);
     osc2.start(now); osc2.stop(now + 0.5);
   };
@@ -317,4 +315,16 @@ export function playHappyDing(): void {
   } else {
     run();
   }
+}
+
+// 카메라 전환 완료 후 "띵!" — 울림 약 1초
+export function playHappyDing(): void {
+  if (isMuted()) return;
+  _playDing(sfxParams.dingVolume, sfxParams.dingPitch);
+}
+
+// 내려놓기 서운함 "띵" — happy 띵과 같은 소리, 음높이만 낮게
+export function playDismissSad(): void {
+  if (isMuted()) return;
+  _playDing(sfxParams.dismissSadVolume, sfxParams.dismissSadPitch);
 }

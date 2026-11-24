@@ -49,8 +49,8 @@ export const EXPR: Record<string, ExprTarget> = {
     eyeAsymDelta: 0, dEyeScaleY: 0,
   },
   sad: {
-    // 내려놓기 후 서운함. 기본 표정에서 눈썹 휨+눈 세로 비율만 조정
-    dBrowTiltZ: 0.17, dBrowGap: 0.00, dBrowY: 0.07, dBrowCurve: 0.07,
+    // 내려놓기 후 서운함. 기본 표정에서 눈썹 기울기+휨+눈 세로 비율만 조정
+    dBrowTiltZ: 0.41, dBrowGap: 0.00, dBrowY: 0.07, dBrowCurve: -0.01,
     browAsymDelta: 0,
     dMouthYLeft: 0, dMouthYLeftPeak: 0, dMouthYCenter: 0, dMouthYRightPeak: 0, dMouthYRight: 0,
     dMouthWidth: 0, dMouthY: 0,

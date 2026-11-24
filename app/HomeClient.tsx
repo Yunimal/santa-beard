@@ -27,7 +27,7 @@ import {
 } from "@/lib/deviceId";
 import { isDevMode, setDevKey, clearDevKey, devHeaders, devLog } from "@/lib/devMode";
 import { isMuted, setMuted, unlockAudio } from "@/lib/murmurAudio";
-import { playHappyDing, playTick, sfxParams } from "@/lib/sfxAudio";
+import { playHappyDing, playTick, playDismissSad, sfxParams } from "@/lib/sfxAudio";
 import { startBgMusic, stopBgMusic, resumeBgMusic, setBgMusicVolume, setBgMusicEnabled, setBgTempoMultiplier } from "@/lib/bgMusic";
 
 interface HomeClientProps {
@@ -244,6 +244,7 @@ function CameraController({
   beardZoomCamY,
   beardZoomTargetY,
   cameraCmd,
+  dismissCamSecRef,
 }: {
   santaY: number;
   cameraYOffset: number;
@@ -259,6 +260,7 @@ function CameraController({
   beardZoomCamY: number;
   beardZoomTargetY: number;
   cameraCmd: React.MutableRefObject<"floor" | "santa" | null>;
+  dismissCamSecRef: React.MutableRefObject<number>;
 }) {
   const { camera, controls, size } = useThree();
   const phase = useGameStore((s) => s.phase);
@@ -282,13 +284,17 @@ function CameraController({
     toTarget:   new THREE.Vector3(),
   });
 
-  // 산타 카메라 초기 설정 (floor 관련 phase에서는 카메라를 건드리지 않음)
+  // 산타 카메라 초기 설정 (floor 관련 phase 및 dismissing에서는 카메라를 건드리지 않음)
   useEffect(() => {
     if (
       phase === "floor" || phase === "revisit" ||
       phase === "reading" || phase === "replying" ||
-      phase === "sending_reply" || phase === "replied"
-    ) return;
+      phase === "sending_reply" || phase === "replied" ||
+      phase === "dismissing"
+    ) {
+      if (phase === "dismissing") devLog("[내려놓기 방해] 카메라 순간이동 차단");
+      return;
+    }
     if (!controls) return;
     const aspect = size.width / size.height;
     const responsiveZ = aspect >= 1 ? cameraZ : cameraZ / aspect;
@@ -366,8 +372,9 @@ function CameraController({
     } else if (phase === "sending_reply") {
       nudgeRef.current.active = false;
       orb.enabled = false;
-    } else if (phase === "finish" && useGameStore.getState().strandDismissed) {
-      goToSanta();
+    } else if (phase === "dismissing") {
+      devLog(`[내려놓기] 카메라 이동 시작 (${dismissCamSecRef.current}s)`);
+      goToSanta(dismissCamSecRef.current);
     } else if (
       (phase === "writing" || phase === "intro") &&
       (prevPhase === "revisit" || prevPhase === "floor")
@@ -663,9 +670,9 @@ function RevisitReplyInterstitial({ onConfirm }: { onConfirm: () => void }) {
 
 // ── 메인 페이지 ──────────────────────────────────────────────────────────────
 export function HomeClient({ shareFrom }: HomeClientProps) {
-  const [expression, setExpression] = useState<Expression>("idle");
-  const [paintMode, setPaintMode]   = useState(false);
-  const [devMode, setDevMode]       = useState(false);
+  const [expression, setExpression]           = useState<Expression>("idle");
+  const [paintMode, setPaintMode]             = useState(false);
+  const [devMode, setDevMode]                 = useState(false);
 
   // 입장 모드: checking=API 대기, normal=첫방문/재방문(답장 없음), reply=재방문(답장 있음)
   // → 초기값을 토큰 유무로 결정해서 첫 방문 시 checking 단계를 건너뜀
@@ -715,8 +722,8 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     overlayStore.update({ pullMaxIntensity });
   }, [pullMaxIntensity]);
 
-  const phase = useGameStore((s) => s.phase);
-  const mountKey = useGameStore((s) => s.mountKey);
+  const phase        = useGameStore((s) => s.phase);
+  const mountKey     = useGameStore((s) => s.mountKey);
   const enterRevisit = useGameStore((s) => s.enterRevisit);
 
   // ── 안드로이드 꾹 누르기 메뉴 전역 차단 (input/textarea 제외) ──────────
@@ -846,19 +853,36 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     return () => { clearTimeout(t0); clearTimeout(t1); clearTimeout(t2); };
   }, [phase]);
 
-  // "finish" (내려놓기로 왔을 때): 산타 서운함
+  // 내려놓기 시퀀스 (dismissing phase 전용):
+  //   즉시 sad → 카메라 도착 시 띵 → holdTime 유지 → completeDismiss → FinishOverlay
+  // (dismissCamSecRef / dismissHoldSecRef는 leva 값 로드 후 아래에서 선언)
   useEffect(() => {
-    if (phase !== "finish") return;
-    if (!useGameStore.getState().strandDismissed) return;
+    if (phase !== "dismissing") return;
+    const camMs  = dismissCamSecRef.current * 1000;
+    const holdMs = dismissHoldSecRef.current * 1000;
+    devLog(`[내려놓기] 시작 — sad 표정, 카메라 이동 ${camMs}ms`);
     setExpression("sad");
-    const t = setTimeout(() => setExpression("idle"), 2500);
-    return () => clearTimeout(t);
+    const t1 = setTimeout(() => {
+      devLog("[내려놓기] 카메라 도착 / 띵");
+      playDismissSad();
+    }, camMs);
+    const t2 = setTimeout(() => {
+      devLog("[내려놓기] 결과 창 등장");
+      setExpression("idle");
+      useGameStore.getState().completeDismiss();
+    }, camMs + holdMs);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
   }, [phase]);
 
   useEffect(() => {
     return overlayStore.subscribe(() => {
-      // "replied" 중에는 happy 표정 보호
-      if (useGameStore.getState().phase === "replied") return;
+      const p = useGameStore.getState().phase;
+      // "replied" / "dismissing" 중에는 표정 보호
+      if (p === "replied") return;
+      if (p === "dismissing") {
+        devLog("[내려놓기 방해] overlayStore 표정 리셋 차단");
+        return;
+      }
       const { pullState, pullTension } = overlayStore.get();
       if (pullState !== "grabbing" || pullTension <= 0) { setExpression("idle"); return; }
       setExpression("pull1");
@@ -896,6 +920,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     errorVolume, errorFreq1, errorFreq2,
     thudVolume, thudFreq,
     tickVolume, tickFreq,
+    dismissCamSec, dismissHoldSec, dismissSadVolume, dismissSadPitch,
   } = useControls("효과음", {
     "샤라라": folder({
       receiptVolume:    { value: 0.30,  min: 0,    max: 1.0,   step: 0.01,  label: "볼륨"      },
@@ -921,6 +946,12 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     "띡": folder({
       tickVolume: { value: 0.23, min: 0,    max: 0.5,  step: 0.005, label: "볼륨"    },
       tickFreq:   { value: 1700, min: 800,  max: 4000, step: 50,    label: "음 높이 Hz" },
+    }),
+    "내려놓기": folder({
+      dismissCamSec:    { value: 1.6, min: 0.5, max: 4.0, step: 0.1,  label: "카메라 이동 시간 (초)" },
+      dismissHoldSec:   { value: 1.8, min: 0.5, max: 5.0, step: 0.1,  label: "서운함 표정 유지 (초)" },
+      dismissSadVolume: { value: 0.18, min: 0,   max: 1.0, step: 0.01, label: "효과음 볼륨"           },
+      dismissSadPitch:  { value: 1.1,  min: 0.3, max: 2.0, step: 0.05, label: "효과음 음높이"          },
     }),
   });
   const { bgEnabled, bgVolume, bgTempo } = useControls("배경음악", {
@@ -952,16 +983,24 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     sfxParams.errorVolume      = errorVolume;
     sfxParams.errorFreq1       = errorFreq1;
     sfxParams.errorFreq2       = errorFreq2;
-    sfxParams.thudVolume       = thudVolume;
-    sfxParams.thudFreq         = thudFreq;
-    sfxParams.tickVolume       = tickVolume;
-    sfxParams.tickFreq         = tickFreq;
+    sfxParams.thudVolume          = thudVolume;
+    sfxParams.thudFreq            = thudFreq;
+    sfxParams.tickVolume          = tickVolume;
+    sfxParams.tickFreq            = tickFreq;
+    sfxParams.dismissSadVolume    = dismissSadVolume ?? 0.18;
+    sfxParams.dismissSadPitch     = dismissSadPitch  ?? 1.1;
   }, [receiptVolume, receiptCount, receiptFreqMin, receiptFreqMax,
       receiptDuration, receiptWindVol, receiptReverbWet,
       dingVolume, dingPitch, dingDelay,
       errorVolume, errorFreq1, errorFreq2,
       thudVolume, thudFreq,
-      tickVolume, tickFreq]);
+      tickVolume, tickFreq,
+      dismissSadVolume, dismissSadPitch]);
+
+  const dismissCamSecRef  = useRef(dismissCamSec  ?? 1.6);
+  useEffect(() => { dismissCamSecRef.current  = dismissCamSec  ?? 1.6; }, [dismissCamSec]);
+  const dismissHoldSecRef = useRef(dismissHoldSec ?? 1.8);
+  useEffect(() => { dismissHoldSecRef.current = dismissHoldSec ?? 1.8; }, [dismissHoldSec]);
 
   return (
     <div style={{ width: "100vw", height: "100vh", background: "#fffbea", touchAction: "none", overflow: "hidden" }}>
@@ -996,7 +1035,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
       {entryMode === "normal" && <LetterOverlayMounted />}
       <WishReadOverlayMounted />
       <NoMatchOverlay />
-      <FinishOverlay />
+      {phase === "finish" && <FinishOverlay />}
       <RevisitNoReplyCard />
       <ReplyLetterOverlay />
       <WishCrisisOverlay />
@@ -1031,6 +1070,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
           beardZoomCamY={beardZoomCamY}
           beardZoomTargetY={beardZoomTargetY}
           cameraCmd={cameraCmd}
+          dismissCamSecRef={dismissCamSecRef}
         />
         <HudStrand />
       </Canvas>
