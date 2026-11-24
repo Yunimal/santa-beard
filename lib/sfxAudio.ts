@@ -8,6 +8,7 @@
 
 import { isMuted } from "./murmurAudio";
 import { duckBgMusic } from "./bgMusic";
+import { devLog } from "./devMode";
 
 export interface SfxParams {
   receiptVolume:    number;
@@ -265,7 +266,7 @@ export function playTick(): void {
 
   const run = () => {
     if (ctx.state !== "running") return;
-    console.log("탭 소리");
+    devLog("탭 소리");
     const p = sfxParams;
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();

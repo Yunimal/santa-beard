@@ -1,3 +1,4 @@
+import 'server-only';
 import Anthropic from "@anthropic-ai/sdk";
 import { localSafetyCheck } from "./badWords";
 
@@ -84,7 +85,7 @@ export async function analyzeWish(text: string): Promise<WishAnalysis> {
     const thickness = jitter(rawThickness);
     const curl      = jitter(rawCurl);
 
-    console.log(`AI 분석: 굵기 ${rawThickness.toFixed(2)}, 곱슬 ${rawCurl.toFixed(2)} → 최종 굵기 ${thickness.toFixed(2)}, 곱슬 ${curl.toFixed(2)}`);
+    if (process.env.NODE_ENV !== 'production') console.log(`AI 분석: 굵기 ${rawThickness.toFixed(2)}, 곱슬 ${rawCurl.toFixed(2)} → 최종 굵기 ${thickness.toFixed(2)}, 곱슬 ${curl.toFixed(2)}`);
 
     return {
       thickness,
@@ -97,7 +98,7 @@ export async function analyzeWish(text: string): Promise<WishAnalysis> {
   } catch {
     const thickness = jitter(0.5);
     const curl      = jitter(0.5);
-    console.log(`AI 분석 실패(기본값): 굵기 ${thickness.toFixed(2)}, 곱슬 ${curl.toFixed(2)}`);
+    if (process.env.NODE_ENV !== 'production') console.log(`AI 분석 실패(기본값): 굵기 ${thickness.toFixed(2)}, 곱슬 ${curl.toFixed(2)}`);
     return { thickness, curl, wish_type: FALLBACK_WISH_TYPE, safety: localSafetyCheck(text) };
   }
 }
