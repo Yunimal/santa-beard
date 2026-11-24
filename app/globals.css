@@ -8,9 +8,6 @@
   font-weight: 400 700;
   font-style: normal;
   font-display: block;
-  ascent-override:   95%;
-  descent-override:  25%;
-  line-gap-override: 0%;
 }
 
 :root {

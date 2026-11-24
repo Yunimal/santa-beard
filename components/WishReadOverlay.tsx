@@ -31,6 +31,7 @@ export function WishReadOverlay() {
   const setReplyResult  = useGameStore((s) => s.setReplyResult);
 
   const [animState, setAnimState] = useState<AnimState>("entering");
+  const [inputFocused, setInputFocused] = useState(false);
   const [replyText, setReplyText] = useState("");
   const [sending, setSending]     = useState(false);
   const [replyError, setReplyError] = useState<ReplyError>(null);
@@ -97,6 +98,7 @@ export function WishReadOverlay() {
     if (animState === "flying")     return "letterReplyFly 1.1s ease-in forwards";
     if (animState === "returning")  return "letterReplyReturn 0.9s ease-out forwards";
     if (animState === "dismissing") return "letterDismiss 0.65s ease-in forwards";
+    if (animState === "floating" && inputFocused) return "none";
     if (animState === "floating")   return "letterFloat 3.4s ease-in-out infinite";
     return "none";
   };
@@ -253,7 +255,12 @@ export function WishReadOverlay() {
           pointerEvents: "auto",
           animation: getAnimation(),
           opacity: animState === "entering" ? 0 : 1,
-          transition: animState === "entering" ? "opacity 0.5s" : undefined,
+          transition: animState === "entering"
+            ? "opacity 0.5s"
+            : (inputFocused ? "transform 0.3s ease" : undefined),
+          ...(inputFocused && animState === "floating"
+            ? { transform: "translateY(0) rotate(-0.3deg)" }
+            : {}),
           fontFamily: "var(--font-letter), 'Gaegu', cursive",
         }}
       >
@@ -339,6 +346,8 @@ export function WishReadOverlay() {
                     handleSendReply();
                   }
                 }}
+                onFocus={() => setInputFocused(true)}
+                onBlur={() => setInputFocused(false)}
                 placeholder="따뜻한 한 마디를 남겨주세요"
                 disabled={replyError === "full" || replyError === "daily_limit"}
                 style={{

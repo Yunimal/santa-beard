@@ -86,11 +86,15 @@ function WritingContent({
   onChange,
   onSend,
   apiPending,
+  onInputFocus,
+  onInputBlur,
 }: {
   text: string;
   onChange: (v: string) => void;
   onSend: () => void;
   apiPending: boolean;
+  onInputFocus?: () => void;
+  onInputBlur?: () => void;
 }) {
   const wishApiError    = useGameStore((s) => s.wishApiError);
   const wishAbusive     = useGameStore((s) => s.wishAbusive);
@@ -162,6 +166,8 @@ function WritingContent({
           onChange(e.target.value.slice(0, MAX));
         }}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (!disabled) onSend(); } }}
+        onFocus={onInputFocus}
+        onBlur={onInputBlur}
         placeholder="소원을 적어주세요"
         style={{
           display: "block",
@@ -232,6 +238,7 @@ export function LetterOverlay() {
   const submitWish      = useGameStore((s) => s.submitWish);
 
   const [animState, setAnimState]       = useState<AnimState>("entering");
+  const [inputFocused, setInputFocused] = useState(false);
   const [showContent, setShowContent]   = useState<"intro" | "writing">(
     () => useGameStore.getState().phase === "writing" ? "writing" : "intro"
   );
@@ -358,6 +365,7 @@ export function LetterOverlay() {
   const getAnimation = (): string => {
     if (animState === "sending")  return "letterSend 0.75s ease-in forwards";
     if (animState === "shaking")  return "letterShake 0.45s ease";
+    if (animState === "floating" && inputFocused) return "none";
     if (animState === "floating") return "letterFloat 3.4s ease-in-out infinite";
     return "none";
   };
@@ -401,7 +409,12 @@ export function LetterOverlay() {
           pointerEvents: "auto",
           animation: getAnimation(),
           opacity: animState === "entering" ? 0 : 1,
-          transition: animState === "entering" ? "opacity 0.5s" : undefined,
+          transition: animState === "entering"
+            ? "opacity 0.5s"
+            : (inputFocused ? "transform 0.3s ease" : undefined),
+          ...(inputFocused && animState === "floating"
+            ? { transform: "translateY(0) rotate(-0.3deg)" }
+            : {}),
           fontFamily: LETTER_FONT,
         }}
         onPointerDown={() => { hasPointerDownRef.current = true; }}
@@ -426,6 +439,8 @@ export function LetterOverlay() {
               onChange={setText}
               onSend={handleSend}
               apiPending={apiPending}
+              onInputFocus={() => setInputFocused(true)}
+              onInputBlur={() => setInputFocused(false)}
             />
           )}
         </div>
