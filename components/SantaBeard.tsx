@@ -20,30 +20,22 @@ export function SantaBeard({
   faceX,
   pulledIds = [],
   paintMode = false,
+  regionData: regionDataProp = null,
 }: {
   faceX: number;
   pulledIds?: number[];
   paintMode?: boolean;
+  regionData?: RegionData | null;
 }) {
   const { scene } = useGLTF("/models/santa-head.glb");
 
-  const [regionData, setRegionData] = useState<{
-    jaw: Set<number>;
-    sideburn: Set<number>;
-  } | null>(null);
-
-  useEffect(() => {
-    fetch("/beard-region.json")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: RegionData | null) => {
-        if (!data) return;
-        setRegionData({
-          jaw:      new Set(data.jaw ?? []),
-          sideburn: new Set(data.sideburn ?? []),
-        });
-      })
-      .catch(() => {});
-  }, []);
+  const regionData = useMemo(() => {
+    if (!regionDataProp) return null;
+    return {
+      jaw:      new Set(regionDataProp.jaw ?? []),
+      sideburn: new Set(regionDataProp.sideburn ?? []),
+    };
+  }, [regionDataProp]);
 
   // ── 수염 양 (서버 연동) ──────────────────────────────────────────────────
   const { overrideServer, manualAmount } = useControls("수염 양", {

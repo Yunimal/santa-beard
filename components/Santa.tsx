@@ -11,7 +11,7 @@ import { SantaMouth } from "./SantaMouth";
 import { SantaCheeks, type BlushUniforms } from "./SantaCheeks";
 import { SantaEyes } from "./SantaEyes";
 import { SantaBeard } from "./SantaBeard";
-import { BeardPainter } from "./BeardPainter";
+import { BeardPainter, type RegionData } from "./BeardPainter";
 
 export type { Expression };
 
@@ -61,8 +61,16 @@ export function Santa({
   santaY?: number;
 }) {
   const [paintMode, setPaintMode] = useState(false);
+  const [regionData, setRegionData] = useState<RegionData | null>(null);
 
   useEffect(() => { onPaintModeChange?.(paintMode); }, [paintMode, onPaintModeChange]);
+
+  useEffect(() => {
+    fetch("/beard-region.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: RegionData | null) => { if (data) setRegionData(data); })
+      .catch(() => {});
+  }, []);
 
   const { faceX } = useControls("얼굴 조정", {
     faceX: { value: FACE.x, min: -0.3, max: 0.3, step: 0.005 },
@@ -184,8 +192,8 @@ export function Santa({
         <SantaMouth  expression={expression} faceX={faceX} />
         <SantaCheeks expression={expression} uniforms={blushUniforms} faceX={faceX} />
         <SantaEyes   expression={expression} faceX={faceX} />
-        <SantaBeard  faceX={faceX} paintMode={paintMode} />
-        <BeardPainter onPaintModeChange={setPaintMode} />
+        <SantaBeard  faceX={faceX} paintMode={paintMode} regionData={regionData} />
+        <BeardPainter onPaintModeChange={setPaintMode} regionData={regionData} />
       </group>
     </Center>
     </group>

@@ -42,8 +42,10 @@ function buildOverlayGeo(
 
 export function BeardPainter({
   onPaintModeChange,
+  regionData = null,
 }: {
   onPaintModeChange?: (v: boolean) => void;
+  regionData?: RegionData | null;
 }) {
   const { scene } = useGLTF("/models/santa-head.glb");
 
@@ -92,19 +94,13 @@ export function BeardPainter({
     return out;
   }, [headMesh]);
 
-  // load existing beard-region.json
   useEffect(() => {
-    fetch("/beard-region.json")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: RegionData | null) => {
-        if (!data) return;
-        const map = new Map<number, "jaw" | "sideburn">();
-        data.jaw?.forEach((i) => map.set(i, "jaw"));
-        data.sideburn?.forEach((i) => map.set(i, "sideburn"));
-        if (map.size > 0) setPaintedFaces(map);
-      })
-      .catch(() => {});
-  }, []);
+    if (!regionData) return;
+    const map = new Map<number, "jaw" | "sideburn">();
+    regionData.jaw?.forEach((i) => map.set(i, "jaw"));
+    regionData.sideburn?.forEach((i) => map.set(i, "sideburn"));
+    if (map.size > 0) setPaintedFaces(map);
+  }, [regionData]);
 
   // hit mesh matrix (aligns with actual head mesh)
   const meshMatrix = useMemo(() => {
