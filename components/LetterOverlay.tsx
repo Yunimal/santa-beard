@@ -4,7 +4,7 @@ import { useGameStore } from "@/stores/gameStore";
 import { getDeviceId, saveMyWish, saveMyWishMapping } from "@/lib/deviceId";
 import { devHeaders, devLog } from "@/lib/devMode";
 import { unlockAudio } from "@/lib/murmurAudio";
-import { playErrorBuzz, playTick } from "@/lib/sfxAudio";
+import { playTick } from "@/lib/sfxAudio";
 import { startBgMusic, isBgMusicStarted } from "@/lib/bgMusic";
 import { LETTER_FONT, UI_FONT } from "@/lib/fonts";
 
@@ -289,9 +289,7 @@ export function LetterOverlay() {
 
   useEffect(() => {
     if (shakeCount === 0) return;
-    devLog("[흔들림] 원인: beardPicking — 소원/입장 편지 있는데 수염 먼저 터치");
     applyShake();
-    playErrorBuzz();
   }, [shakeCount, applyShake]);
 
   const handleSend = async () => {

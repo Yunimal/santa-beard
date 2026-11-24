@@ -5,6 +5,13 @@ import type { StrandData } from "./beardSampling";
 import { grabDebugStore } from "@/stores/grabDebugStore";
 import { devLog } from "@/lib/devMode";
 import { useGameStore } from "@/stores/gameStore";
+import {
+  shakeErrorSetCanvas,
+  shakeErrorRecordPointerDown,
+  shakeErrorRecordPointerUp,
+  shakeErrorOnPhaseChange,
+  playShakeError,
+} from "@/lib/shakeError";
 
 type BeardPickingProps = {
   outerRef: React.RefObject<THREE.InstancedMesh | null>;
@@ -51,6 +58,7 @@ export function useBeardPicking({
       if (state.phase !== prevPhaseRef.current) {
         prevPhaseRef.current = state.phase;
         pickCooldownRef.current = Date.now() + 300;
+        shakeErrorOnPhaseChange();
         devLog(`[잡기] 페이즈 변경 → ${state.phase}, 쿨다운 300ms 시작`);
       }
     });
@@ -60,11 +68,14 @@ export function useBeardPicking({
   // ── pointerdown 판정 ───────────────────────────────────────────────────────
   useEffect(() => {
     const canvas = gl.domElement;
+    shakeErrorSetCanvas(canvas);
     devLog("잡기 리스너 등록됨");
 
     const handleDown = (e: PointerEvent) => {
       // 이 pointerdown이 시작된 순간의 페이즈를 먼저 기록
       const phaseAtDown = useGameStore.getState().phase;
+      // 가드 판정에 쓸 pointerdown 정보를 기록 (모든 가드 이전에)
+      shakeErrorRecordPointerDown(e, phaseAtDown);
       const cooldownLeft = Math.round(pickCooldownRef.current - Date.now());
       const targetTag = (e.target as Element)?.tagName ?? "?";
       const isCanvas = e.target === canvas;
@@ -144,16 +155,10 @@ export function useBeardPicking({
       );
 
       if (bestJ >= 0 && bestDist <= radius) {
-        const { phase, triggerShake } = useGameStore.getState();
+        const { phase } = useGameStore.getState();
         if (phase !== "sent") {
           if (phase === "intro" || phase === "writing") {
-            // 흔들림 발생 직전 상세 로그
-            devLog(
-              `[흔들림 발생] type:pointerdown target:${targetTag} isCanvas:${isCanvas}` +
-              ` phase_at_down:${phaseAtDown} phase_now:${phase}` +
-              ` dist:${bestDist.toFixed(1)}px cooldown_left:${cooldownLeft}ms`,
-            );
-            triggerShake();
+            playShakeError("소원/입장 편지 있는데 수염 먼저 터치");
           }
           return;
         }
@@ -170,9 +175,16 @@ export function useBeardPicking({
       }
     };
 
+    const handleUp = () => shakeErrorRecordPointerUp();
+
     // capture 단계로 등록: OrbitControls가 drag를 시작하지 않도록
     canvas.addEventListener("pointerdown", handleDown, { capture: true });
-    return () => canvas.removeEventListener("pointerdown", handleDown, { capture: true });
+    // document 레벨 pointerup: 오버레이 위에서 손가락을 뗄 때도 카운트
+    document.addEventListener("pointerup", handleUp);
+    return () => {
+      canvas.removeEventListener("pointerdown", handleDown, { capture: true });
+      document.removeEventListener("pointerup", handleUp);
+    };
   }, [gl, camera, outerRef]);
 
   // ── 잡기 디버그 점 (useFrame: camera·matrixWorld 접근 필요) ───────────────
