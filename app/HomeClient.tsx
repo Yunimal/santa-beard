@@ -684,6 +684,46 @@ function RevisitNoReplyCard() {
   );
 }
 
+// ── 재방문: 남은 답장 수 카운터 ───────────────────────────────────────────────
+function UnreadReplyCounter() {
+  const phase        = useGameStore((s) => s.phase);
+  const myWishes     = useGameStore((s) => s.myWishes);
+  const readReplyIds = useGameStore((s) => s.readReplyIds);
+  const readingMyWish = useGameStore((s) => s.readingMyWish);
+
+  if (phase !== "revisit" || readingMyWish) return null;
+
+  const unreadCount = myWishes.reduce(
+    (acc, w) => acc + w.replies.filter((r) => !readReplyIds.includes(r.id)).length,
+    0,
+  );
+  if (unreadCount === 0) return null;
+
+  return (
+    <div
+      style={{
+        position: "fixed",
+        top: 16,
+        left: "50%",
+        transform: "translateX(-50%)",
+        background: "rgba(192,57,43,0.90)",
+        color: "#fff",
+        padding: "5px 16px",
+        borderRadius: 20,
+        fontSize: 13,
+        fontFamily: "var(--font-geist-sans), sans-serif",
+        fontWeight: 600,
+        zIndex: 450,
+        pointerEvents: "none",
+        whiteSpace: "nowrap",
+        boxShadow: "0 1px 8px rgba(0,0,0,0.15)",
+      }}
+    >
+      남은 답장 {unreadCount}통
+    </div>
+  );
+}
+
 // ── 폰트 메트릭스 leva 컨트롤러 (dev 전용) ──────────────────────────────────
 function FontMetricsController() {
   const { ascentOverride, descentOverride, lineGapOverride } = useControls("폰트 메트릭스", {
@@ -860,6 +900,21 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
       clearMyWishes();
       useGameStore.getState().reset();
     }),
+    "답장 3개 테스트": button(() => {
+      const now = new Date().toISOString();
+      const fakeWishes: MyWishData[] = [
+        { id: 9001, text: "살 빠지게 해주세요", reply_count: 1, curl: 0.3, thickness: 0.5, replies: [
+          { id: 90011, text: "당신의 의지를 믿어요! 화이팅!", created_at: now, from_wish_id: 101 },
+        ]},
+        { id: 9002, text: "좋은 직장 구하게 해주세요", reply_count: 1, curl: 0.6, thickness: 0.7, replies: [
+          { id: 90021, text: "분명 좋은 기회가 올 거예요. 응원합니다!", created_at: now, from_wish_id: 202 },
+        ]},
+        { id: 9003, text: "우리 가족 모두 건강하게 해주세요", reply_count: 1, curl: 0.8, thickness: 0.4, replies: [
+          { id: 90031, text: "가족을 사랑하는 마음이 느껴져요. 꼭 건강하길!", created_at: now, from_wish_id: 303 },
+        ]},
+      ];
+      useGameStore.getState().enterRevisit(fakeWishes, []);
+    }),
   });
 
   const { pullMaxIntensity, urgentThresholdSec: urgentThresholdSecLeva } = useControls("산타 반응", {
@@ -964,13 +1019,15 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
       .then((data: { wishes: MyWishData[] }) => {
         if (data.wishes && data.wishes.length > 0) {
           const readIds = Array.from(getReadReplyIds());
-          const hasReplies = data.wishes.some((w) => w.reply_count > 0);
-          if (hasReplies) {
+          const readSet = new Set(readIds);
+          const hasUnreadReplies = data.wishes.some((w) =>
+            w.replies.some((r) => !readSet.has(r.id))
+          );
+          if (hasUnreadReplies) {
             setReplyData({ wishes: data.wishes, readIds });
             setEntryMode("reply");
           } else {
             setEntryMode("normal");
-            enterRevisit(data.wishes, readIds);
           }
         } else {
           setEntryMode("normal");
@@ -1208,6 +1265,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
       <NoMatchOverlay />
       {phase === "finish" && <FinishOverlay />}
       <RevisitNoReplyCard />
+      <UnreadReplyCounter />
       <ReplyLetterOverlay />
       <WishCrisisOverlay />
       <PullCoachOverlay urgentThresholdSec={urgentThresholdSec} />

@@ -995,6 +995,7 @@ export function BeardFloor() {
                     boxShadow: hasUnread
                       ? "0 2px 10px rgba(255,180,60,0.7)"
                       : "0 1px 4px rgba(0,0,0,0.18)",
+                    opacity: hasUnread ? 1 : 0.4,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",

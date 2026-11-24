@@ -135,7 +135,19 @@ export function ReplyLetterOverlay() {
       markReplyReadInStore(currentReply.id);
     }
     if (isLastPage) {
-      setDoneReading(true);
+      // Zustand set() is synchronous — read updated state immediately
+      const { myWishes: allWishes, readReplyIds: updatedIds } = useGameStore.getState();
+      const unreadTotal = allWishes.reduce(
+        (acc, w) => acc + w.replies.filter((r) => !updatedIds.includes(r.id)).length,
+        0,
+      );
+      if (unreadTotal > 0) {
+        // 아직 읽지 않은 답장이 다른 소원에 남아 있음 → 바닥으로 돌아가기
+        setVisible(false);
+        setTimeout(() => closeMyWishReply(), 300);
+      } else {
+        setDoneReading(true);
+      }
     } else {
       setPage((p) => p + 1);
     }
