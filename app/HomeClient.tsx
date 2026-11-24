@@ -772,6 +772,23 @@ function RevisitReplyInterstitial({ onConfirm }: { onConfirm: () => void }) {
   );
 }
 
+// ── 환경광 (로컬 HDR — 외부 요청 없음) ──────────────────────────────────────
+function EnvLighting() {
+  const { envIntensity, envRotY, rightLightInt } = useControls("조명", {
+    envIntensity:  { value: 1.00, min: 0, max: 3,             step: 0.05, label: "환경광 강도" },
+    envRotY:       { value: 0.1,  min: -Math.PI, max: Math.PI, step: 0.05, label: "환경 회전 Y (하이라이트 위치)" },
+    rightLightInt: { value: 0,    min: 0, max: 3,             step: 0.05, label: "보조광 강도 (오른쪽)" },
+  });
+  const files = "/env/studio_256.hdr";
+  const rotation = useMemo(() => new THREE.Euler(0, envRotY, 0), [envRotY]);
+  return (
+    <>
+      <Environment files={files} environmentIntensity={envIntensity} environmentRotation={rotation} />
+      <directionalLight intensity={rightLightInt} position={[3, 2, 1]} />
+    </>
+  );
+}
+
 // ── 메인 페이지 ──────────────────────────────────────────────────────────────
 export function HomeClient({ shareFrom }: HomeClientProps) {
   const [expression, setExpression]           = useState<Expression>("idle");
@@ -1166,7 +1183,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
       <PullCoachOverlay urgentThresholdSec={urgentThresholdSec} />
       <StrandInfoCard />
       <Canvas camera={{ position: [0, 0.5, 5] }}>
-        <Environment preset="studio" />
+        <EnvLighting />
         <Suspense fallback={null}>
           {/* [TEST] Float 일시 비활성화 — 클릭 판정 확인용 */}
           {/* <Float speed={1.5} floatIntensity={0.6} rotationIntensity={0} floatingRange={[-0.1, 0.1]}> */}
