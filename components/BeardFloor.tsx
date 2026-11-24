@@ -525,7 +525,7 @@ export function BeardFloor() {
   }), []);
 
   const greenMat = useMemo(() => new THREE.MeshPhysicalMaterial({
-    color: "#1D9641", roughness: 0.55, metalness: 0,
+    color: "#1A8539", roughness: 0.55, metalness: 0,
     clearcoat: 0.3, clearcoatRoughness: 0.4,
     emissive: new THREE.Color("#0e5c25"),
     emissiveIntensity: 0.3,
@@ -767,7 +767,7 @@ export function BeardFloor() {
     const { selectedWish: sw } = useGameStore.getState();
     const found = serverStrands.find(s => s.id === sw?.id);
     const preview = found?.reply_color || ((sw?.id ?? 0) % 2 === 0 ? "red" : "green");
-    const col = preview === "green" ? "#1D9641" : "#D40004";
+    const col = preview === "green" ? "#1A8539" : "#D40004";
     selectedMat.color.set(col);
     selectedMat.emissive.set(col);
     selectedMat.emissiveIntensity = 2.5;

@@ -507,7 +507,6 @@ export function ReplyLetterOverlay() {
               <p
                 style={{
                   fontSize: 19,
-                  fontWeight: 700,
                   color: "#3d2b1f",
                   textAlign: "center",
                   lineHeight: 1.45,
