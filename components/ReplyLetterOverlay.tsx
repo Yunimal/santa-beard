@@ -506,7 +506,7 @@ export function ReplyLetterOverlay() {
               {/* 다 읽은 뒤 */}
               <p
                 style={{
-                  fontSize: 26,
+                  fontSize: 19,
                   fontWeight: 700,
                   color: "#3d2b1f",
                   textAlign: "center",

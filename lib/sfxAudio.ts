@@ -1,9 +1,10 @@
 // Web Audio API — 효과음
-// playReceipt():    반짝이 "샤라라~" (수염 영수증 등장)
-// playHappyDing():  짧은 "띵!" (산타 happy 전환)
-// playErrorBuzz():  "뿌뿌" 오류음 (소원 없이 수염 잡으려 할 때)
-// playThud(v):      "툭/톡" (수염 바닥 낙하 — v: 볼륨 배율)
-// playTick():       "띡" 클릭음 (탭/버튼)
+// playReceipt():       반짝이 "샤라라~" (수염 영수증 등장)
+// playHappyDing():     짧은 "띵!" (산타 happy 전환)
+// playErrorBuzz():     "뿌뿌" 오류음 (소원 없이 수염 잡으려 할 때)
+// playThud(v):         "툭/톡" (수염 바닥 낙하 — v: 볼륨 배율)
+// playTick():          "띡" 클릭음 (탭/버튼)
+// playCashierChime():  "챠킹!" (답장 도착 — 금전등록기 벨)
 
 import { isMuted } from "./murmurAudio";
 import { duckBgMusic } from "./bgMusic";
@@ -27,6 +28,10 @@ export interface SfxParams {
   tickFreq:         number;
   dismissSadVolume: number;
   dismissSadPitch:  number;
+  cashierVolume:    number;
+  cashierPitch:     number;
+  cashierDelay:     number;
+  cashierBellGap:   number;
 }
 
 export const sfxParams: SfxParams = {
@@ -48,6 +53,10 @@ export const sfxParams: SfxParams = {
   tickFreq:         1700,
   dismissSadVolume: 0.18,
   dismissSadPitch:  1.1,
+  cashierVolume:    0.25,
+  cashierPitch:     1.0,
+  cashierDelay:     0.5,
+  cashierBellGap:   0.18,
 };
 
 let _ctx: AudioContext | null = null;
@@ -327,4 +336,81 @@ export function playHappyDing(): void {
 export function playDismissSad(): void {
   if (isMuted()) return;
   _playDing(sfxParams.dismissSadVolume, sfxParams.dismissSadPitch);
+}
+
+// "챠킹!" — 금전등록기 벨 (답장 도착 창 탭)
+export function playCashierChime(): void {
+  if (isMuted()) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  const run = () => {
+    if (ctx.state !== "running") return;
+    const p     = sfxParams;
+    const vol   = p.cashierVolume;
+    const pitch = p.cashierPitch;
+    const now   = ctx.currentTime + p.cashierDelay;
+
+    // ── "챠" — 짧은 금속성 철컥 (고주파 노이즈 버스트) ──────────────
+    const clickDur  = 0.022;
+    const noiseBuf  = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * clickDur), ctx.sampleRate);
+    const nd        = noiseBuf.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+
+    const noiseNode = ctx.createBufferSource();
+    noiseNode.buffer = noiseBuf;
+    const hp = ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 3800;
+    hp.Q.value = 1.4;
+    const clickEnv = ctx.createGain();
+    clickEnv.gain.setValueAtTime(0, now);
+    clickEnv.gain.linearRampToValueAtTime(vol * 0.55, now + 0.001);
+    clickEnv.gain.exponentialRampToValueAtTime(0.0001, now + clickDur);
+
+    noiseNode.connect(hp);
+    hp.connect(clickEnv);
+    clickEnv.connect(ctx.destination);
+    noiseNode.start(now);
+    noiseNode.stop(now + clickDur + 0.005);
+
+    // ── "킹!" — 높은 벨 두 음 (살짝 겹쳐서 울림) ─────────────────────
+    const bells = [
+      { t: 0,              freq: 2093 * pitch },   // C7
+      { t: p.cashierBellGap, freq: 2637 * pitch },   // E7
+    ];
+    const decayTC  = 0.17;
+    const bellDur  = decayTC * 7;
+
+    for (const { t, freq } of bells) {
+      // 기본음 (사인파)
+      const osc = ctx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0, now + t);
+      env.gain.linearRampToValueAtTime(vol * 0.65, now + t + 0.005);
+      env.gain.setTargetAtTime(0.0001, now + t + 0.005, decayTC);
+
+      // 비조화 배음 (금속 벨 질감)
+      const osc2 = ctx.createOscillator();
+      osc2.type = "sine";
+      osc2.frequency.value = freq * 2.756;
+      const env2 = ctx.createGain();
+      env2.gain.setValueAtTime(vol * 0.12, now + t);
+      env2.gain.setTargetAtTime(0.0001, now + t, decayTC * 0.4);
+
+      osc.connect(env);   env.connect(ctx.destination);
+      osc2.connect(env2); env2.connect(ctx.destination);
+      osc.start(now + t);  osc.stop(now + t + bellDur);
+      osc2.start(now + t); osc2.stop(now + t + bellDur);
+    }
+  };
+
+  duckBgMusic(1500);
+  if (ctx.state === "suspended") {
+    ctx.resume().then(run).catch(() => {});
+  } else {
+    run();
+  }
 }

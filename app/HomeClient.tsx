@@ -27,7 +27,7 @@ import {
 } from "@/lib/deviceId";
 import { isDevMode, setDevKey, clearDevKey, devHeaders, devLog } from "@/lib/devMode";
 import { isMuted, setMuted, unlockAudio } from "@/lib/murmurAudio";
-import { playHappyDing, playTick, playDismissSad, sfxParams } from "@/lib/sfxAudio";
+import { playHappyDing, playTick, playDismissSad, playCashierChime, sfxParams } from "@/lib/sfxAudio";
 import { startBgMusic, stopBgMusic, resumeBgMusic, setBgMusicVolume, setBgMusicEnabled, setBgTempoMultiplier } from "@/lib/bgMusic";
 
 interface HomeClientProps {
@@ -245,6 +245,7 @@ function CameraController({
   beardZoomTargetY,
   cameraCmd,
   dismissCamSecRef,
+  onFloorArrived,
 }: {
   santaY: number;
   cameraYOffset: number;
@@ -261,6 +262,7 @@ function CameraController({
   beardZoomTargetY: number;
   cameraCmd: React.MutableRefObject<"floor" | "santa" | null>;
   dismissCamSecRef: React.MutableRefObject<number>;
+  onFloorArrived: React.MutableRefObject<(() => void) | null>;
 }) {
   const { camera, controls, size } = useThree();
   const phase = useGameStore((s) => s.phase);
@@ -431,6 +433,11 @@ function CameraController({
         orb.enabled = true;
         if (tr.dest === "floor") {
           applyFloorLimits(orb);
+          // 카메라 도착 콜백 (답장 도착 챠킹 등) — 한 번만 발화
+          if (onFloorArrived.current) {
+            onFloorArrived.current();
+            onFloorArrived.current = null;
+          }
           // 선택된 수염 쪽으로 카메라 살짝 당기기
           const selPos = useGameStore.getState().selectedFloorPos;
           if (selPos) {
@@ -682,7 +689,8 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
   });
   const [replyData, setReplyData] = useState<{ wishes: MyWishData[]; readIds: number[] } | null>(null);
 
-  const cameraCmd = useRef<"floor" | "santa" | null>(null);
+  const cameraCmd        = useRef<"floor" | "santa" | null>(null);
+  const onFloorArrivedRef = useRef<(() => void) | null>(null);
 
   // ── 전역 첫 인터랙션: 오디오 잠금 해제 + BGM 시작 ────────────────────────
   useEffect(() => {
@@ -921,6 +929,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     thudVolume, thudFreq,
     tickVolume, tickFreq,
     dismissCamSec, dismissHoldSec, dismissSadVolume, dismissSadPitch,
+    cashierVolume, cashierPitch,
   } = useControls("효과음", {
     "샤라라": folder({
       receiptVolume:    { value: 0.30,  min: 0,    max: 1.0,   step: 0.01,  label: "볼륨"      },
@@ -952,6 +961,10 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
       dismissHoldSec:   { value: 1.8, min: 0.5, max: 5.0, step: 0.1,  label: "서운함 표정 유지 (초)" },
       dismissSadVolume: { value: 0.18, min: 0,   max: 1.0, step: 0.01, label: "효과음 볼륨"           },
       dismissSadPitch:  { value: 1.1,  min: 0.3, max: 2.0, step: 0.05, label: "효과음 음높이"          },
+    }),
+    "챠킹": folder({
+      cashierVolume:  { value: 0.25, min: 0,   max: 1.0, step: 0.01, label: "볼륨"       },
+      cashierPitch:   { value: 1.0,  min: 0.5, max: 2.0, step: 0.05, label: "음높이 배율" },
     }),
   });
   const { bgEnabled, bgVolume, bgTempo } = useControls("배경음악", {
@@ -989,13 +1002,16 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     sfxParams.tickFreq            = tickFreq;
     sfxParams.dismissSadVolume    = dismissSadVolume ?? 0.18;
     sfxParams.dismissSadPitch     = dismissSadPitch  ?? 1.1;
+    sfxParams.cashierVolume       = cashierVolume    ?? 0.25;
+    sfxParams.cashierPitch        = cashierPitch     ?? 1.0;
   }, [receiptVolume, receiptCount, receiptFreqMin, receiptFreqMax,
       receiptDuration, receiptWindVol, receiptReverbWet,
       dingVolume, dingPitch, dingDelay,
       errorVolume, errorFreq1, errorFreq2,
       thudVolume, thudFreq,
       tickVolume, tickFreq,
-      dismissSadVolume, dismissSadPitch]);
+      dismissSadVolume, dismissSadPitch,
+      cashierVolume, cashierPitch]);
 
   const dismissCamSecRef  = useRef(dismissCamSec  ?? 1.6);
   useEffect(() => { dismissCamSecRef.current  = dismissCamSec  ?? 1.6; }, [dismissCamSec]);
@@ -1026,6 +1042,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
       {entryMode === "reply" && replyData && (
         <RevisitReplyInterstitial
           onConfirm={() => {
+            onFloorArrivedRef.current = () => playCashierChime();
             const { wishes, readIds } = replyData;
             setReplyData(null);       // 인터스티셜 숨기기
             enterRevisit(wishes, readIds); // entryMode는 "reply"로 유지 → 편지 절대 안 뜸
@@ -1071,6 +1088,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
           beardZoomTargetY={beardZoomTargetY}
           cameraCmd={cameraCmd}
           dismissCamSecRef={dismissCamSecRef}
+          onFloorArrived={onFloorArrivedRef}
         />
         <HudStrand />
       </Canvas>
