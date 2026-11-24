@@ -47,7 +47,6 @@ function ShareButton({
         textAlign: "left",
       }}
     >
-      <span style={{ fontSize: 22, lineHeight: 1 }}>{icon}</span>
       {label}
     </button>
   );
@@ -186,7 +185,7 @@ export function ShareSheet({ wishId, onClose }: ShareSheetProps) {
           }}
         >
           {wishId
-            ? `산타의 ${wishId.toLocaleString()}번째 수염 공범 모집`
+            ? `친구한테도 산타가 되어달라고 하기`
             : "수염 공범 만들기"}
         </p>
 
@@ -195,7 +194,7 @@ export function ShareSheet({ wishId, onClose }: ShareSheetProps) {
             <ShareButton
               onClick={handleKakao}
               icon="💛"
-              label="카카오톡으로 보내기"
+              label="카카오톡으로 공유하기"
               bg="#FEE500"
               color="#3A1D1D"
             />

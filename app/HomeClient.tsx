@@ -913,11 +913,11 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
       errorFreq2:  { value: 250,  min: 100, max: 800, step: 10,   label: "둘째 음 Hz" },
     }),
     "툭": folder({
-      thudVolume: { value: 0.22, min: 0,   max: 1.0,  step: 0.01, label: "볼륨"    },
+      thudVolume: { value: 0.46, min: 0,   max: 1.0,  step: 0.01, label: "볼륨"    },
       thudFreq:   { value: 150,  min: 50,  max: 400,  step: 5,    label: "음 높이 Hz" },
     }),
     "띡": folder({
-      tickVolume: { value: 0.15, min: 0,    max: 0.5,  step: 0.005, label: "볼륨"    },
+      tickVolume: { value: 0.23, min: 0,    max: 0.5,  step: 0.005, label: "볼륨"    },
       tickFreq:   { value: 1700, min: 800,  max: 4000, step: 50,    label: "음 높이 Hz" },
     }),
   });

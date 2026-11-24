@@ -119,8 +119,7 @@ export function ReplyShareSheet({ imageBlob, onClose }: Props) {
               disabled={uploading}
               style={{ ...btnBase, background: "#FEE500", color: "#3A1D1D", opacity: uploading ? 0.6 : 1 }}
             >
-              <span style={{ fontSize: 22, lineHeight: 1 }}>💛</span>
-              {uploading ? "업로드 중..." : "카카오톡으로 보내기"}
+              {uploading ? "업로드 중..." : "카카오톡으로 공유하기"}
             </button>
           )}
           {canFileShare && (
@@ -128,7 +127,6 @@ export function ReplyShareSheet({ imageBlob, onClose }: Props) {
               onClick={handleNativeShare}
               style={{ ...btnBase, background: "rgba(165,140,100,0.12)", color: "#5a3e2b" }}
             >
-              <span style={{ fontSize: 22, lineHeight: 1 }}>📤</span>
               다른 앱으로 공유
             </button>
           )}
