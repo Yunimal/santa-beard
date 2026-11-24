@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useGameStore } from "@/stores/gameStore";
-import { devLog } from "@/lib/devMode";
+import { devLog, timing } from "@/lib/devMode";
 import { LETTER_FONT, UI_FONT } from "@/lib/fonts";
 import { playReceipt, playTick } from "@/lib/sfxAudio";
 
@@ -137,14 +137,34 @@ function CardContent() {
   const wishType        = useGameStore((s) => s.wishType);
   const advanceToFloor  = useGameStore((s) => s.advanceToFloor);
 
+  // API 응답이 이미 도착한 경우 즉시 ready, 아직이면 pending
+  const [ready, setReady] = useState(() => wishType !== null);
   const [opacity, setOpacity] = useState(0);
   const firedRef = useRef(false);
 
+  // 마운트 시 타이밍 체크
   useEffect(() => {
     devLog("상태: pulled → receipt");
+    timing.mark("영수증 자리 도착");
+    if (wishType !== null) timing.mark("이름 준비 (즉시)");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // wishType 늦게 도착 감지 (pending → ready)
+  useEffect(() => {
+    if (!ready && wishType !== null) {
+      timing.mark("이름 준비 (대기 후)");
+      setReady(true);
+    }
+  }, [wishType, ready]);
+
+  // ready 되면 fade-in + 영수증 소리
+  useEffect(() => {
+    if (!ready) return;
+    timing.mark("영수증 표시");
     const t = setTimeout(() => { setOpacity(1); playReceipt(); }, 20);
     return () => clearTimeout(t);
-  }, []);
+  }, [ready]);
 
   const handleTap = useCallback(
     (e: React.PointerEvent | React.MouseEvent) => {
@@ -163,6 +183,36 @@ function CardContent() {
   const displayNumber = wishId ?? pullNumber;
   const thick = statInfo(serverThickPct, strandThickness);
   const curl = statInfo(serverCurlPct, strandCurl);
+
+  // API 응답 대기 중: 영수증 자리에 짧은 안내 표시
+  if (!ready) {
+    return (
+      <div
+        style={{
+          position: "fixed",
+          inset: 0,
+          zIndex: 600,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "flex-end",
+          paddingBottom: "22%",
+          pointerEvents: "none",
+        }}
+      >
+        <span
+          style={{
+            fontFamily: UI_FONT,
+            fontSize: 14,
+            color: "rgba(90,62,43,0.5)",
+            letterSpacing: "0.06em",
+          }}
+        >
+          수염 감정 중...
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div

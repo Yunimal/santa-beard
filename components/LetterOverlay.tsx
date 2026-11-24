@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { getDeviceId, saveMyWish, saveMyWishMapping } from "@/lib/deviceId";
-import { devHeaders, devLog } from "@/lib/devMode";
+import { devHeaders, devLog, timing } from "@/lib/devMode";
 import { retryFetch } from "@/lib/networkUtils";
 import { unlockAudio } from "@/lib/murmurAudio";
 import { playTick } from "@/lib/sfxAudio";
@@ -311,17 +311,21 @@ export function LetterOverlay() {
     if (!text.trim() || apiPending) return;
     setApiPending(true);
 
+    timing.reset("보내기 누름");
+
     const wishText = text.trim();
     submitWish(wishText); // 애니메이션 즉시 시작, 서버 응답 기다리는 동안 병렬 진행
 
     const deviceId = getDeviceId();
     try {
+      timing.mark("/api/wishes 요청 시작");
       const res = await retryFetch("/api/wishes", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...devHeaders() },
         body: JSON.stringify({ text: wishText, device_id: deviceId }),
       });
 
+      timing.mark("API 응답 도착 (AI 분석 포함)");
       const data = await res.json() as {
         safety?: string;
         error?: string;

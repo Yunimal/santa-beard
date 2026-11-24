@@ -8,6 +8,7 @@ import { buildStrandGeo, buildTaperedTube, buildFallingStrandGeo } from "./beard
 import { overlayStore } from "@/stores/overlayStore";
 import { useGameStore } from "@/stores/gameStore";
 import { playThud } from "@/lib/sfxAudio";
+import { timing } from "@/lib/devMode";
 
 function easeOut(t: number): number {
   return 1 - Math.pow(1 - t, 3);
@@ -561,6 +562,7 @@ export function BeardStrands({
           floatAngleRef.current = popAngle.current;
           floatCurrentQuat.current.copy(tmpQ);
           proxyPhaseRef.current = "floating";
+          timing.mark("strand 애니메이션 완료 (advanceToReceipt)");
           useGameStore.getState().advanceToReceipt();
           // 글로우 활성화
           if (glowRef.current) {

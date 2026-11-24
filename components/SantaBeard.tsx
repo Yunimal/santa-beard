@@ -11,7 +11,7 @@ import { useBeardPicking } from "./beardPicking";
 import { BeardStrands } from "./BeardStrands";
 import { overlayStore } from "@/stores/overlayStore";
 import { useGameStore } from "@/stores/gameStore";
-import { devLog } from "@/lib/devMode";
+import { devLog, timing } from "@/lib/devMode";
 import { TARGET_PULLS, START_AT, END_AT, computeBeardAmount } from "@/lib/beardConfig";
 
 export type { StrandData } from "./beardSampling";
@@ -162,6 +162,7 @@ export function SantaBeard({
     strandData,
     shuffleOrder,
     onPulled: (id) => {
+      timing.mark("수염 뽑힘(pop)");
       setInternalPulledIds((prev) => [...prev, id]);
       markPulled();
       // 낙관적 업데이트: 서버 응답 전에 내 화면에서 먼저 1가닥 줄임

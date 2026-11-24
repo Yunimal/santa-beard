@@ -29,3 +29,17 @@ export function devHeaders(): Record<string, string> {
 export function devLog(...args: unknown[]): void {
   if (isDevMode()) console.log(...args);
 }
+
+/** dev 전용 타이밍 측정. reset()으로 t0 찍고, mark()로 delta 출력 */
+export const timing = {
+  t0: 0,
+  reset(label: string) {
+    this.t0 = performance.now();
+    if (isDevMode()) console.log(`[타이밍 시작] ${label}`);
+  },
+  mark(label: string) {
+    if (!isDevMode()) return;
+    const delta = this.t0 ? Math.round(performance.now() - this.t0) : '?';
+    console.log(`[타이밍] +${delta}ms ${label}`);
+  },
+};
