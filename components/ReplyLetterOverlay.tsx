@@ -506,32 +506,32 @@ export function ReplyLetterOverlay() {
               {/* 다 읽은 뒤 */}
               <p
                 style={{
-                  fontSize: 22,
+                  fontSize: 26,
                   fontWeight: 700,
-                  color: "#5a3e2b",
+                  color: "#3d2b1f",
                   textAlign: "center",
-                  lineHeight: 1.5,
-                  margin: "0 0 24px",
+                  lineHeight: 1.45,
+                  margin: "0 0 28px",
                   fontFamily: "inherit",
                 }}
               >
                 소원을 또 빌겠습니까?
               </p>
 
-              <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
+              <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
                 <button
                   onPointerDown={() => playTick()}
                   onClick={handleYes}
                   style={{
                     flex: 1,
-                    padding: "12px 0",
-                    borderRadius: 20,
+                    padding: "13px 0",
+                    borderRadius: 24,
                     border: "none",
                     background: "#c0392b",
                     color: "white",
                     fontSize: 16,
                     fontWeight: 700,
-                    fontFamily: "var(--font-geist-sans), sans-serif",
+                    fontFamily: UI_FONT,
                     cursor: "pointer",
                     touchAction: "manipulation",
                   }}
@@ -543,13 +543,13 @@ export function ReplyLetterOverlay() {
                   onClick={handleClose}
                   style={{
                     flex: 1,
-                    padding: "12px 0",
-                    borderRadius: 20,
+                    padding: "13px 0",
+                    borderRadius: 24,
                     border: "1.5px solid rgba(165,140,100,0.4)",
                     background: "transparent",
                     color: "#7a5c3f",
                     fontSize: 16,
-                    fontFamily: "var(--font-geist-sans), sans-serif",
+                    fontFamily: UI_FONT,
                     cursor: "pointer",
                     touchAction: "manipulation",
                   }}
@@ -558,46 +558,25 @@ export function ReplyLetterOverlay() {
                 </button>
               </div>
 
-              <div style={{ display: "flex", gap: 8 }}>
-                <button
-                  onPointerDown={() => playTick()}
-                  onClick={handleSaveImage}
-                  disabled={imageLoading}
-                  style={{
-                    flex: 1,
-                    padding: "7px 0",
-                    borderRadius: 16,
-                    border: "1px solid rgba(165,140,100,0.35)",
-                    background: "rgba(255,255,255,0.25)",
-                    color: "#7a5c3f",
-                    fontSize: 12,
-                    fontFamily: UI_FONT,
-                    cursor: imageLoading ? "default" : "pointer",
-                    touchAction: "manipulation",
-                    opacity: imageLoading ? 0.5 : 1,
-                  }}
-                >
-                  {imageLoading ? "생성 중..." : "편지 사진 저장"}
-                </button>
+              <div style={{ textAlign: "center" }}>
                 <button
                   onPointerDown={() => playTick()}
                   onClick={handleShare}
                   disabled={imageLoading}
                   style={{
-                    flex: 1,
-                    padding: "7px 0",
-                    borderRadius: 16,
-                    border: "1px solid rgba(165,140,100,0.35)",
-                    background: "rgba(255,255,255,0.25)",
-                    color: "#7a5c3f",
+                    background: "none",
+                    border: "none",
+                    padding: "4px 8px",
                     fontSize: 12,
+                    color: imageLoading ? "#c8a882" : "#a08060",
                     fontFamily: UI_FONT,
                     cursor: imageLoading ? "default" : "pointer",
                     touchAction: "manipulation",
-                    opacity: imageLoading ? 0.5 : 1,
+                    textDecoration: "underline",
+                    textUnderlineOffset: 3,
                   }}
                 >
-                  공유하기
+                  {imageLoading ? "생성 중..." : "편지 사진 저장 · 공유하기"}
                 </button>
               </div>
             </>

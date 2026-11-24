@@ -131,6 +131,10 @@ export function FinishOverlay() {
   const restartFromWriting = useGameStore((s) => s.restartFromWriting);
   const ownerToken         = useGameStore((s) => s.ownerToken);
   const wishId             = useGameStore((s) => s.wishId);
+  const wish               = useGameStore((s) => s.wish);
+  const wishType           = useGameStore((s) => s.wishType);
+  const thickPct           = useGameStore((s) => s.thickPct);
+  const curlPct            = useGameStore((s) => s.curlPct);
 
   const [visible, setVisible]       = useState(false);
   const [toast, setToast]           = useState<string | null>(null);
@@ -232,63 +236,75 @@ export function FinishOverlay() {
           gap: 8,
         }}
       >
-        {/* 1. 수염 공범 만들기 */}
+        {/* 작은 안내 문구 */}
+        <p
+          style={{
+            fontSize: 12,
+            color: "#a08060",
+            textAlign: "center",
+            margin: "0 0 2px",
+            fontFamily: UI_FONT,
+          }}
+        >
+          답장이 오면 이 링크로 확인할 수 있어요
+        </p>
+
+        {/* 1. 답장 알림받기 (primary) */}
+        <SaveWishButton wishId={wishId} ownerToken={ownerToken} />
+
+        {/* 2. 친구도 산타로 부르기 (secondary outline) */}
         <button
           onPointerDown={() => playTick()}
           onClick={() => setShareOpen(true)}
           style={{
             width: "100%",
-            padding: "14px 0",
+            padding: "13px 0",
             borderRadius: 24,
-            border: "none",
-            background: "#c0392b",
-            color: "#fff",
-            fontSize: 16,
-            fontWeight: 700,
+            border: "1.5px solid rgba(165,140,100,0.5)",
+            background: "transparent",
+            color: "#7a5c3f",
+            fontSize: 15,
+            fontWeight: 600,
             fontFamily: UI_FONT,
             cursor: "pointer",
             touchAction: "manipulation",
-            boxShadow: "0 4px 14px rgba(192,57,43,0.28)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 6,
           }}
         >
-          산타 찾기
+          친구도 산타로 부르기
         </button>
-
-        {/* 2. 내 수염 카톡에 저장 (카카오 없으면 숨김) */}
-        <SaveWishButton wishId={wishId} ownerToken={ownerToken} />
-
       </div>
 
-      {/* 4. 소원을 또 빌기 */}
+      {/* 소원 또 빌기 — 작은 텍스트 링크 */}
       <button
         onPointerDown={() => playTick()}
         onClick={restartFromWriting}
         style={{
-          marginTop: 10,
-          padding: "13px 44px",
-          borderRadius: 24,
+          marginTop: 12,
+          background: "none",
           border: "none",
-          background: "#3d2b1f",
-          color: "#fff",
-          fontSize: 16,
-          fontWeight: 600,
-          fontFamily: LETTER_FONT,
+          padding: "4px 8px",
+          fontSize: 13,
+          color: "#a08060",
+          fontFamily: UI_FONT,
           cursor: "pointer",
           touchAction: "manipulation",
-          boxShadow: "0 3px 12px rgba(61,43,31,0.3)",
+          textDecoration: "underline",
+          textUnderlineOffset: 3,
         }}
       >
-        소원을 또 빌기
+        소원 또 빌기
       </button>
 
       {toast && <Toast message={toast} />}
       {shareOpen && (
         <ShareSheet
           wishId={wishId}
+          wish={wish}
+          wishType={wishType}
+          thickPct={thickPct}
+          curlPct={curlPct}
+          strandThickness={strandThickness}
+          strandCurl={strandCurl}
           onClose={() => setShareOpen(false)}
         />
       )}

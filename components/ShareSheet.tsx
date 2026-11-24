@@ -3,9 +3,16 @@ import { useState, useEffect, useCallback } from "react";
 import { useKakaoSdk } from "@/lib/useKakaoSdk";
 import { devLog } from "@/lib/devMode";
 import { LETTER_FONT, UI_FONT } from "@/lib/fonts";
+import { generateWishCardImage } from "@/lib/generateWishCardImage";
 
 interface ShareSheetProps {
   wishId: number | null;
+  wish: string;
+  wishType: string | null;
+  thickPct: number | null;
+  curlPct: number | null;
+  strandThickness: number;
+  strandCurl: number;
   onClose: () => void;
 }
 
@@ -52,11 +59,14 @@ function ShareButton({
   );
 }
 
-export function ShareSheet({ wishId, onClose }: ShareSheetProps) {
+export function ShareSheet({
+  wishId, wish, wishType, thickPct, curlPct, strandThickness, strandCurl, onClose,
+}: ShareSheetProps) {
   const [slideIn, setSlideIn] = useState(false);
   const kakaoReady = useKakaoSdk();
   const [hasNativeShare, setHasNativeShare] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [imageLoading, setImageLoading] = useState(false);
 
   const siteOrigin = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
@@ -114,15 +124,45 @@ export function ShareSheet({ wishId, onClose }: ShareSheetProps) {
     } catch {}
   }, [wishId, shareUrl]);
 
-  const handleSaveImage = useCallback(() => {
-    if (!wishId) return;
-    const a = document.createElement("a");
-    a.href = cardImageUrl;
-    a.download = `santa-beard-${wishId}.png`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-  }, [wishId, cardImageUrl]);
+  const handleSaveImage = useCallback(async () => {
+    if (!wishId || imageLoading) return;
+    setImageLoading(true);
+    try {
+      const blob = await generateWishCardImage({
+        wishId,
+        wishText: wish,
+        wishType,
+        thickPct,
+        curlPct,
+        strandThickness,
+        strandCurl,
+      });
+      const file = new File([blob], "산타수염_소원.png", { type: "image/png" });
+
+      if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: "산타 수염 뽑기" });
+          return;
+        } catch (e) {
+          const err = e as Error;
+          if (err.name === "AbortError" || err.name === "NotAllowedError") return;
+        }
+      }
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `산타수염_${wishId}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch {
+      showToast("이미지 생성에 실패했어요");
+    } finally {
+      setImageLoading(false);
+    }
+  }, [wishId, imageLoading, wish, wishType, thickPct, curlPct, strandThickness, strandCurl, showToast]);
 
   const handleCopyLink = useCallback(async () => {
     if (!shareUrl) return;
@@ -212,9 +252,9 @@ export function ShareSheet({ wishId, onClose }: ShareSheetProps) {
 
           <ShareButton
             onClick={handleSaveImage}
-            disabled={!wishId}
+            disabled={!wishId || imageLoading}
             icon="🖼️"
-            label="이미지 저장 (인스타 스토리용)"
+            label={imageLoading ? "이미지 생성 중..." : "이미지 저장"}
             bg="rgba(165,140,100,0.12)"
             color="#5a3e2b"
           />
