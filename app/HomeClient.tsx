@@ -437,7 +437,10 @@ function CameraController({
       // 수염 뽑힌 뒤: 원래 산타 거리로 복귀
       goToSanta(1.0);
     } else if (phase === "replied") {
-      goToSanta();
+      // 연출 중(myWishReplied=true)에는 바닥 시선 그대로 유지
+      if (!useGameStore.getState().myWishReplied) {
+        goToSanta();
+      }
     } else if (phase === "sending_reply") {
       nudgeRef.current.active = false;
       orb.enabled = false;
@@ -1071,14 +1074,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
         useGameStore.getState().advanceToFinish();
       }
     }, 3200);
-    // 연출이 너무 오래 걸리는 경우 안전망
-    const t3 = setTimeout(() => {
-      if (useGameStore.getState().phase === "replied") {
-        devLog("마무리로 이동 (안전망)");
-        useGameStore.getState().advanceToFinish();
-      }
-    }, 7000);
-    return () => { clearTimeout(t0); clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
+    return () => { clearTimeout(t0); clearTimeout(t1); clearTimeout(t2); };
   }, [phase]);
 
   // 내려놓기 시퀀스 (dismissing phase 전용):

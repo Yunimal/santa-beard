@@ -50,19 +50,13 @@ export function ReplyRevealOverlay() {
     devLog(`[연출] 답장 성공 연출 시작 — color=${color}`);
     startReplyReveal(color);
 
-    const dyeMs  = revealParams.dyeMs;
-    const holdMs = revealParams.holdMs;
-    const textDelay = DYE_START + dyeMs;
+    const textDelay = DYE_START + revealParams.dyeMs; // 수염 다 물든 시점
 
     const t1 = setTimeout(() => playReceipt(), DYE_START);
-    const t2 = setTimeout(() => setShowText(true), textDelay);
-    const t3 = setTimeout(() => setDismissable(true), textDelay + 150);
-    const t4 = setTimeout(() => handleFinishRef.current(), textDelay + holdMs);
+    // 수염이 다 물들면 텍스트 등장 + 탭 허용
+    const t2 = setTimeout(() => { setShowText(true); setDismissable(true); }, textDelay);
 
-    return () => {
-      clearTimeout(t1); clearTimeout(t2);
-      clearTimeout(t3); clearTimeout(t4);
-    };
+    return () => { clearTimeout(t1); clearTimeout(t2); };
   // isActive 변경 시에만 실행
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive]);
@@ -85,7 +79,7 @@ export function ReplyRevealOverlay() {
       }}
     >
       {/* 반투명 배경 */}
-      <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.3)" }} />
+      <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.15)" }} />
 
       {/* 텍스트: 수염 아래, 화면 가운데보다 살짝 아래 */}
       {showText && (
@@ -141,6 +135,22 @@ export function ReplyRevealOverlay() {
             }}
           >
             Christmas Beard +1
+          </div>
+
+          {/* 탭해서 계속 */}
+          <div
+            style={{
+              marginTop:  14,
+              fontSize:   13,
+              color:      "rgba(255,250,230,0.55)",
+              fontFamily: "var(--font-geist-sans), sans-serif",
+              animation:  "replyRevealSubFadeIn 0.5s ease-out 0.4s forwards, tapContinueBlink 2s ease-in-out 0.9s infinite",
+              opacity:    0,
+              whiteSpace: "nowrap",
+              letterSpacing: "0.03em",
+            }}
+          >
+            탭해서 계속
           </div>
         </div>
       )}
