@@ -187,7 +187,7 @@ export function ReplyRevealHud() {
   if (!(phase === "replied" && myWishReplied) && !previewReveal) return null;
 
   return (
-    <Hud renderPriority={2}>
+    <Hud renderPriority={1}>
       <HudScene />
     </Hud>
   );

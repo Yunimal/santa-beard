@@ -98,13 +98,13 @@ export function ReplyRevealOverlay() {
             display:          "flex",
             flexDirection:    "column",
             alignItems:       "center",
-            gap:              6,
+            gap:              20,
             pointerEvents:    "none",
             userSelect:       "none",
             WebkitUserSelect: "none" as React.CSSProperties["WebkitUserSelect"],
           }}
         >
-          {/* 강화 성공! — 두 레이어로 외곽 테두리 (text-stroke 겹침 문제 해결) */}
+          {/* 강화 성공! — 세 레이어: 검정 외곽선 + 금속 금 그라데이션 + 반짝임 */}
           <div
             style={{
               position:      "relative",
@@ -116,6 +116,7 @@ export function ReplyRevealOverlay() {
               lineHeight:    1,
               whiteSpace:    "nowrap",
               animation:     "replyRevealPang 0.5s cubic-bezier(0.17,0.67,0.44,1.4) forwards",
+              filter:        "drop-shadow(0 0 10px rgba(255,170,0,0.75))",
             } as React.CSSProperties}
           >
             {/* 뒤 레이어: 검정 외곽선 */}
@@ -131,13 +132,34 @@ export function ReplyRevealOverlay() {
                 WebkitUserSelect: "none" as React.CSSProperties["WebkitUserSelect"],
               } as React.CSSProperties}
             >강화 성공!</span>
-            {/* 앞 레이어: 금색 글씨 */}
+            {/* 앞 레이어: 금속 금색 그라데이션 */}
             <span
               style={{
-                position:   "relative",
-                color:      "#f8d840",
-                textShadow: "0 0 22px rgba(255,210,60,0.9), 0 0 44px rgba(255,160,0,0.55)",
-              }}
+                position:             "relative",
+                background:           "linear-gradient(to bottom, #3c1e00 0%, #9c6008 10%, #f7e050 27%, #b08015 42%, #f4c030 58%, #784800 76%, #b08015 88%, #c89020 100%)",
+                WebkitBackgroundClip: "text",
+                WebkitTextFillColor:  "transparent",
+                color:                "transparent",
+              } as React.CSSProperties}
+            >강화 성공!</span>
+            {/* 반짝임 레이어: 등장 후 왼→오른 한 번 */}
+            <span
+              aria-hidden
+              style={{
+                position:             "absolute",
+                top:                  0,
+                left:                 0,
+                background:           "linear-gradient(105deg, transparent 30%, rgba(255,252,215,0.92) 50%, transparent 70%)",
+                backgroundSize:       "200% 100%",
+                backgroundPosition:   "200% 0",
+                WebkitBackgroundClip: "text",
+                WebkitTextFillColor:  "transparent",
+                color:                "transparent",
+                animation:            "beardShimmer 0.8s ease-out 0.5s 1 forwards",
+                pointerEvents:        "none",
+                userSelect:           "none",
+                WebkitUserSelect:     "none" as React.CSSProperties["WebkitUserSelect"],
+              } as React.CSSProperties}
             >강화 성공!</span>
           </div>
 
@@ -146,7 +168,7 @@ export function ReplyRevealOverlay() {
             style={{
               fontFamily:           "'Great Vibes', cursive",
               fontWeight:           400,
-              fontSize:             "clamp(22px, 6vw, 30px)",
+              fontSize:             "clamp(26px, 7vw, 36px)",
               background:           "linear-gradient(to right, #D40004 0%, #1A8539 100%)",
               WebkitBackgroundClip: "text",
               WebkitTextFillColor:  "transparent",
@@ -162,13 +184,13 @@ export function ReplyRevealOverlay() {
           {/* 탭해서 계속 */}
           <div
             style={{
-              marginTop:  14,
-              fontSize:   13,
-              color:      "rgba(255,250,230,0.55)",
-              fontFamily: "var(--font-geist-sans), sans-serif",
-              animation:  "replyRevealSubFadeIn 0.5s ease-out 0.4s forwards, tapContinueBlink 2s ease-in-out 0.9s infinite",
-              opacity:    0,
-              whiteSpace: "nowrap",
+              fontSize:      14,
+              color:         "rgba(255,255,255,0.95)",
+              textShadow:    "0 1px 6px rgba(0,0,0,0.9)",
+              fontFamily:    "var(--font-geist-sans), sans-serif",
+              animation:     "replyRevealSubFadeIn 0.5s ease-out 0.4s forwards, tapContinueBlink 3s ease-in-out 0.9s infinite",
+              opacity:       0,
+              whiteSpace:    "nowrap",
               letterSpacing: "0.03em",
             }}
           >

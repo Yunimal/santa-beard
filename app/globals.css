@@ -134,10 +134,16 @@ canvas {
   50%       { transform: translateY(-9px); }
 }
 
-/* 영수증 "탭해서 계속" 깜빡임 */
+/* 연출 텍스트 깜빡임 */
 @keyframes tapContinueBlink {
-  0%, 100% { opacity: 0.65; }
-  50%       { opacity: 0.2; }
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.3; }
+}
+
+/* 강화 성공! 금속 반짝임: 왼→오 한 번 */
+@keyframes beardShimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -100% 0; }
 }
 
 /* 수염 유형 2줄 말줄임 */
