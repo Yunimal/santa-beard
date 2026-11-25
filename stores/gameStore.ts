@@ -193,13 +193,22 @@ export const useGameStore = create<GameState>((set) => ({
   })),
   setWishResult: (id, ownerToken, thickness, curl, thickPct, curlPct, wishType) =>
     set({ wishId: id, ownerToken, strandThickness: thickness, strandCurl: curl, thickPct, curlPct, wishType }),
-  revertToWriting:   () => set((s) => ({ phase: "writing", wishApiError: true, mountKey: s.mountKey + 1 })),
+  revertToWriting:   () => set((s) => ({
+    phase: "writing", wishApiError: true, mountKey: s.mountKey + 1,
+    pullNumber: (s.phase === "pulled" || s.phase === "receipt") ? Math.max(0, s.pullNumber - 1) : s.pullNumber,
+  })),
   clearApiError:     () => set({ wishApiError: false }),
   setNoMatch:        (reason) => set({ noMatchAvailable: true, noMatchReason: reason ?? null }),
   triggerCrisis:     () => set({ phase: "crisis" }),
-  setWishAbusive:    () => set((s) => ({ phase: "writing", wishAbusive: true, mountKey: s.mountKey + 1 })),
+  setWishAbusive:    () => set((s) => ({
+    phase: "writing", wishAbusive: true, mountKey: s.mountKey + 1,
+    pullNumber: (s.phase === "pulled" || s.phase === "receipt") ? Math.max(0, s.pullNumber - 1) : s.pullNumber,
+  })),
   clearWishAbusive:  () => set({ wishAbusive: false }),
-  setWishDailyLimit: () => set((s) => ({ phase: "writing", wishDailyLimit: true, mountKey: s.mountKey + 1 })),
+  setWishDailyLimit: () => set((s) => ({
+    phase: "writing", wishDailyLimit: true, mountKey: s.mountKey + 1,
+    pullNumber: (s.phase === "pulled" || s.phase === "receipt") ? Math.max(0, s.pullNumber - 1) : s.pullNumber,
+  })),
   setReplyResult:  (color) => set({ myWishReplied: true, replyColor: color ?? null }),
   setPreviewReveal: (v) => set({ previewReveal: v }),
 

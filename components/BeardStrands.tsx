@@ -360,6 +360,7 @@ export function BeardStrands({
       proxyMeshRef.current.visible = false;
       proxyMeshRef.current.geometry = strandGeoOuter;
     }
+    setGrabStrandId(-1);
   }, [mountKey, strandGeoOuter]);
 
   // ── InstancedMesh 업데이트 ────────────────────────────────────────────────

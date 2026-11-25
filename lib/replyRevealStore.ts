@@ -4,18 +4,24 @@ export const revealParams = {
   holdMs: 2000,   // 텍스트 유지 시간 (ms)
 };
 
-let _startMs = 0;
+let _startMs  = 0;
 let _color: "red" | "green" = "red";
-let _active  = false;
+let _active   = false;
+let _pending  = false; // API 성공 직후 세팅 → phase="replied" 카메라 판단에 사용
+
+export function markRevealPending(): void  { _pending = true; }
+export function isRevealPending():  boolean { return _pending; }
 
 export function startReplyReveal(color: "red" | "green"): void {
   _startMs = performance.now();
   _color   = color;
   _active  = true;
+  _pending = true;
 }
 
 export function resetReplyReveal(): void {
-  _active = false;
+  _active  = false;
+  _pending = false;
 }
 
 export function getReplyReveal(): { active: boolean; startMs: number; color: "red" | "green" } {

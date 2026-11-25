@@ -156,8 +156,18 @@ export function SantaBeard({
 
   const outerRef = useRef<THREE.InstancedMesh>(null);
   const markPulled = useGameStore((s) => s.markPulled);
+  const mountKey  = useGameStore((s) => s.mountKey);
 
   const [internalPulledIds, setInternalPulledIds] = useState<number[]>([]);
+
+  // 안전 검사로 막혀서 쓰기 화면으로 돌아올 때: 뽑힌 수염 슬롯 복원 + 낙관적 수염 양 복원
+  useEffect(() => {
+    setInternalPulledIds([]);
+    optimisticCountRef.current = 0;
+    if (!overrideServerRef.current) {
+      targetAmountRef.current = serverAmountRef.current;
+    }
+  }, [mountKey]);
   const { startGrab, isIdle } = useBeardPuller({
     strandData,
     shuffleOrder,

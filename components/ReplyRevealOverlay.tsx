@@ -98,41 +98,37 @@ export function ReplyRevealOverlay() {
             WebkitUserSelect: "none" as React.CSSProperties["WebkitUserSelect"],
           }}
         >
-          {/* 강화 성공! */}
+          {/* 강화 성공! — 금색 + 검정 테두리 */}
           <div
             style={{
-              fontFamily:    "'Pretendard Variable', 'Pretendard', var(--font-geist-sans), sans-serif",
-              fontWeight:    900,
-              fontSize:      "clamp(36px, 10vw, 52px)",
-              color:         "#f8d840",
-              textShadow:    [
-                "0 0 20px rgba(255,210,60,0.95)",
-                "0 0 40px rgba(255,170,0,0.6)",
-                "2px 2px 0 rgba(80,40,0,0.55)",
-                "-1px -1px 0 rgba(80,40,0,0.35)",
-                "1px -1px 0 rgba(80,40,0,0.35)",
-                "-1px 1px 0 rgba(80,40,0,0.35)",
-              ].join(", "),
-              animation:     "replyRevealPang 0.5s cubic-bezier(0.17,0.67,0.44,1.4) forwards",
-              letterSpacing: "-0.02em",
-              whiteSpace:    "nowrap",
-            }}
+              fontFamily:       "'Pretendard Variable', 'Pretendard', var(--font-geist-sans), sans-serif",
+              fontWeight:       900,
+              fontSize:         "clamp(36px, 10vw, 52px)",
+              color:            "#f8d840",
+              WebkitTextStroke: "2px rgba(0,0,0,0.88)",
+              textShadow:       "0 0 22px rgba(255,210,60,0.9), 0 0 44px rgba(255,160,0,0.55)",
+              animation:        "replyRevealPang 0.5s cubic-bezier(0.17,0.67,0.44,1.4) forwards",
+              letterSpacing:    "-0.02em",
+              whiteSpace:       "nowrap",
+            } as React.CSSProperties}
           >
             강화 성공!
           </div>
 
-          {/* Christmas Beard +1 */}
+          {/* Christmas Beard +1 — 빨강→초록 그라데이션 + 은은한 glow */}
           <div
             style={{
-              fontFamily: "'Great Vibes', cursive",
-              fontWeight: 400,
-              fontSize:   "clamp(22px, 6vw, 30px)",
-              color:      "rgba(255,250,230,0.92)",
-              textShadow: "0 0 14px rgba(255,220,120,0.65), 0 1px 2px rgba(0,0,0,0.35)",
-              animation:  "replyRevealSubFadeIn 0.6s ease-out 0.25s forwards",
-              opacity:    0,
-              whiteSpace: "nowrap",
-            }}
+              fontFamily:           "'Great Vibes', cursive",
+              fontWeight:           400,
+              fontSize:             "clamp(22px, 6vw, 30px)",
+              background:           "linear-gradient(to right, #D40004 0%, #1A8539 100%)",
+              WebkitBackgroundClip: "text",
+              WebkitTextFillColor:  "transparent",
+              filter:               "drop-shadow(0 0 5px rgba(212,0,4,0.5)) drop-shadow(0 0 5px rgba(26,133,57,0.5))",
+              animation:            "replyRevealSubFadeIn 0.6s ease-out 0.25s forwards",
+              opacity:              0,
+              whiteSpace:           "nowrap",
+            } as React.CSSProperties}
           >
             Christmas Beard +1
           </div>

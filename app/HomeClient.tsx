@@ -21,7 +21,7 @@ import { PullCoachOverlay } from "@/components/PullCoachOverlay";
 import { FloorHintOverlay } from "@/components/FloorHintOverlay";
 import { ReplyRevealHud } from "@/components/ReplyRevealHud";
 import { ReplyRevealOverlay } from "@/components/ReplyRevealOverlay";
-import { revealParams } from "@/lib/replyRevealStore";
+import { revealParams, isRevealPending } from "@/lib/replyRevealStore";
 import { overlayStore } from "@/stores/overlayStore";
 import { useGameStore, type GamePhase, type MyWishData } from "@/stores/gameStore";
 import {
@@ -437,8 +437,9 @@ function CameraController({
       // 수염 뽑힌 뒤: 원래 산타 거리로 복귀
       goToSanta(1.0);
     } else if (phase === "replied") {
-      // 연출 중(myWishReplied=true)에는 바닥 시선 그대로 유지
-      if (!useGameStore.getState().myWishReplied) {
+      // isRevealPending(): API 성공 직후 세팅 (sendReply() 타이밍 무관)
+      // myWishReplied: 늦은 API 응답 대비 2중 체크
+      if (!isRevealPending() && !useGameStore.getState().myWishReplied) {
         goToSanta();
       }
     } else if (phase === "sending_reply") {

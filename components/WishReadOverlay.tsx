@@ -8,6 +8,7 @@ import { retryFetch } from "@/lib/networkUtils";
 import { PaperLines } from "./LetterOverlay";
 import { CrisisOverlay } from "./CrisisOverlay";
 import { playTick } from "@/lib/sfxAudio";
+import { markRevealPending } from "@/lib/replyRevealStore";
 
 type AnimState = "entering" | "floating" | "flying" | "returning" | "dismissing" | "gone";
 type ReplyError = "full" | "retry" | "abusive" | "crisis" | "daily_limit" | null;
@@ -229,6 +230,7 @@ export function WishReadOverlay() {
         return;
       }
 
+      markRevealPending(); // phase="replied" 카메라 판단 전에 플래그 설정
       setReplyResult(data.replyColor === "green" ? "green" : "red");
     } catch {
       const currentPhase = useGameStore.getState().phase;
