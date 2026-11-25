@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { useControls } from "leva";
 import { useGameStore } from "@/stores/gameStore";
 import { startReplyReveal, resetReplyReveal, revealParams } from "@/lib/replyRevealStore";
 import { playReceipt } from "@/lib/sfxAudio";
@@ -62,6 +63,10 @@ export function ReplyRevealOverlay() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive]);
 
+  const { revealDim } = useControls("연출 배경", {
+    revealDim: { value: 0.08, min: 0, max: 0.5, step: 0.01, label: "어둡기" },
+  });
+
   const handleTap = () => {
     if (dismissable) handleFinishRef.current();
   };
@@ -80,7 +85,7 @@ export function ReplyRevealOverlay() {
       }}
     >
       {/* 반투명 배경 */}
-      <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.15)" }} />
+      <div style={{ position: "absolute", inset: 0, background: `rgba(0,0,0,${revealDim})` }} />
 
       {/* 텍스트: 수염 아래, 화면 가운데보다 살짝 아래 */}
       {showText && (

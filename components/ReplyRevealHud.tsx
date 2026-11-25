@@ -32,7 +32,12 @@ function makeGlowTex(): THREE.CanvasTexture {
 }
 
 function HudScene() {
-  const { size } = useThree();
+  const { size, scene } = useThree();
+
+  // drei Hud(renderPriority=2)는 색상 버퍼를 지우지 않지만, 명시적으로 보장
+  useEffect(() => {
+    scene.background = null;
+  }, [scene]);
   const aspect = size.width / size.height;
 
   const receiptThickness = useGameStore(s => s.receiptThickness);

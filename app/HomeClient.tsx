@@ -1086,8 +1086,11 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     const t0 = setTimeout(() => playHappyDing(), 1500 + dingDelayRef.current * 1000);
     const t1 = setTimeout(() => setExpression("idle"), 2500);
     const t2 = setTimeout(() => {
-      devLog("[replied] 마무리로 이동 (연출 없음)");
-      useGameStore.getState().advanceToFinish();
+      const { myWishReplied: replied, revealCompleted: revealed } = useGameStore.getState();
+      if (!replied && !revealed) {
+        devLog("[연출 종료] 원인: replied 타이머 (연출 없음 fallback)");
+        useGameStore.getState().advanceToFinish();
+      }
     }, 3200);
     return () => { clearTimeout(t0); clearTimeout(t1); clearTimeout(t2); };
   }, [phase]);
@@ -1100,7 +1103,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
     setExpression("happy");
     const t0 = setTimeout(() => { devLog("[연출 완료 3/4] 띵"); playHappyDing(); }, 1500 + dingDelayRef.current * 1000);
     const t1 = setTimeout(() => setExpression("idle"), 2500);
-    const t2 = setTimeout(() => { devLog("[연출 완료 4/4] 마무리로 이동"); useGameStore.getState().advanceToFinish(); }, 3200);
+    const t2 = setTimeout(() => { devLog("[연출 종료] 원인: 탭 (revealCompleted 3.2s 후)"); useGameStore.getState().advanceToFinish(); }, 3200);
     return () => { clearTimeout(t0); clearTimeout(t1); clearTimeout(t2); };
   }, [revealCompleted]);
 
