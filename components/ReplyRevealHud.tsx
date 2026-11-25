@@ -45,10 +45,10 @@ function HudScene() {
 
   // ── Leva 슬라이더 ──────────────────────────────────────────────────────────
   const { centerAlpha, edgeAlpha, gradRadius, revealOffsetY } = useControls("강화 성공 연출", {
-    centerAlpha:   { value: 0.5,   min: 0,    max: 1,   step: 0.01,  label: "가운데 불투명도" },
-    edgeAlpha:     { value: 0.2,   min: 0,    max: 1,   step: 0.01,  label: "가장자리 불투명도" },
-    gradRadius:    { value: 1.0,   min: 0.3,  max: 2.5, step: 0.05,  label: "그라데이션 반경"  },
-    revealOffsetY: { value: 0.05,  min: -0.2, max: 0.3, step: 0.005, label: "연출 전체 높이"  },
+    centerAlpha:   { value: 0,     min: 0,    max: 1,   step: 0.01,  label: "가운데 불투명도" },
+    edgeAlpha:     { value: 0.64,  min: 0,    max: 1,   step: 0.01,  label: "가장자리 불투명도" },
+    gradRadius:    { value: 1.15,  min: 0.3,  max: 2.5, step: 0.05,  label: "그라데이션 반경"  },
+    revealOffsetY: { value: 0.095, min: -0.2, max: 0.3, step: 0.005, label: "연출 전체 높이"  },
   });
 
   const centerAlphaRef   = useRef(centerAlpha);
