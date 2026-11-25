@@ -19,6 +19,9 @@ import { CrisisOverlay } from "@/components/CrisisOverlay";
 import { HudStrand } from "@/components/HudStrand";
 import { PullCoachOverlay } from "@/components/PullCoachOverlay";
 import { FloorHintOverlay } from "@/components/FloorHintOverlay";
+import { ReplyRevealHud } from "@/components/ReplyRevealHud";
+import { ReplyRevealOverlay } from "@/components/ReplyRevealOverlay";
+import { revealParams } from "@/lib/replyRevealStore";
 import { overlayStore } from "@/stores/overlayStore";
 import { useGameStore, type GamePhase, type MyWishData } from "@/stores/gameStore";
 import {
@@ -1055,18 +1058,27 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
 
   const dingDelayRef = useRef(0.3);
 
-  // "replied": 인자한 웃음 → 카메라 전환 완료 후 띵 → 2.5초 뒤 마무리로
+  // "replied": 인자한 웃음 → 카메라 전환 완료 후 띵 → 마무리로
   useEffect(() => {
     if (phase !== "replied") return;
     setExpression("happy");
-    // 카메라 전환 1.5s + 지연 슬라이더 → 띵
     const t0 = setTimeout(() => playHappyDing(), 1500 + dingDelayRef.current * 1000);
     const t1 = setTimeout(() => setExpression("idle"), 2500);
+    // 연출 중(myWishReplied=true)이면 ReplyRevealOverlay가 advanceToFinish()를 처리
     const t2 = setTimeout(() => {
-      devLog("마무리로 이동");
-      useGameStore.getState().advanceToFinish();
+      if (!useGameStore.getState().myWishReplied) {
+        devLog("마무리로 이동");
+        useGameStore.getState().advanceToFinish();
+      }
     }, 3200);
-    return () => { clearTimeout(t0); clearTimeout(t1); clearTimeout(t2); };
+    // 연출이 너무 오래 걸리는 경우 안전망
+    const t3 = setTimeout(() => {
+      if (useGameStore.getState().phase === "replied") {
+        devLog("마무리로 이동 (안전망)");
+        useGameStore.getState().advanceToFinish();
+      }
+    }, 7000);
+    return () => { clearTimeout(t0); clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
   }, [phase]);
 
   // 내려놓기 시퀀스 (dismissing phase 전용):
@@ -1226,6 +1238,29 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
   const dismissHoldSecRef = useRef(dismissHoldSec ?? 1.8);
   useEffect(() => { dismissHoldSecRef.current = dismissHoldSec ?? 1.8; }, [dismissHoldSec]);
 
+  // ── 답장 연출 Leva 컨트롤 ──────────────────────────────────────────────────
+  const { revealDyeMs, revealHoldMs } = useControls("답장 연출", {
+    "미리보기": button(() => { useGameStore.getState().setPreviewReveal(true); }),
+    revealDyeMs:  { value: 1000, min: 300,  max: 3000, step: 100, label: "물드는 시간 (ms)" },
+    revealHoldMs: { value: 2000, min: 500,  max: 5000, step: 250, label: "텍스트 유지 시간 (ms)" },
+  });
+  useEffect(() => {
+    revealParams.dyeMs  = revealDyeMs;
+    revealParams.holdMs = revealHoldMs;
+  }, [revealDyeMs, revealHoldMs]);
+
+  // ── Great Vibes 폰트 사전 로드 (바닥 화면 진입 시, 초기 로딩 속도 영향 없게) ──
+  useEffect(() => {
+    if (phase !== "floor" && phase !== "revisit") return;
+    if (typeof document === "undefined") return;
+    if (document.getElementById("great-vibes-font")) return;
+    const link = document.createElement("link");
+    link.id   = "great-vibes-font";
+    link.rel  = "stylesheet";
+    link.href = "https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap";
+    document.head.appendChild(link);
+  }, [phase]);
+
   const fontReady = useFontReady();
 
   return (
@@ -1271,6 +1306,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
       <WishCrisisOverlay />
       <PullCoachOverlay urgentThresholdSec={urgentThresholdSec} />
       <FloorHintOverlay />
+      <ReplyRevealOverlay />
       <StrandInfoCard />
       <Canvas camera={{ position: [0, 0.5, 5] }}>
         <EnvLighting />
@@ -1305,6 +1341,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
           onFloorArrived={onFloorArrivedRef}
         />
         <HudStrand />
+        <ReplyRevealHud />
         <ScenePrecompiler />
       </Canvas>
     </div>

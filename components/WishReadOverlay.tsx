@@ -229,7 +229,7 @@ export function WishReadOverlay() {
         return;
       }
 
-      setReplyResult();
+      setReplyResult(data.replyColor === "green" ? "green" : "red");
     } catch {
       const currentPhase = useGameStore.getState().phase;
       if (currentPhase === "sending_reply" || currentPhase === "replying") {

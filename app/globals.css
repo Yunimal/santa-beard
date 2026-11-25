@@ -163,6 +163,20 @@ canvas {
   100% { transform: translate(-50%, -50%) scale(1); }
 }
 
+/* 답장 연출: 강화 성공! 팡 애니메이션 */
+@keyframes replyRevealPang {
+  0%   { transform: scale(0.3);  opacity: 0; }
+  60%  { transform: scale(1.18); opacity: 1; }
+  80%  { transform: scale(0.95); }
+  100% { transform: scale(1);    opacity: 1; }
+}
+
+/* 답장 연출: Christmas Beard +1 페이드인 */
+@keyframes replyRevealSubFadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
 /* 뽑기 응원 문구: 튀어나오며 살짝 흔들림 (부모 wrapper가 중앙 배치) */
 @keyframes coachPop {
   0%   { transform: scale(0.45) rotate(-4deg);  opacity: 0; }

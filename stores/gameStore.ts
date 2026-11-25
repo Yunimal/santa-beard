@@ -49,7 +49,9 @@ interface GameState {
 
   // 답장 결과
   myWishReplied: boolean;
+  replyColor: "red" | "green" | null; // 성공 답장 색상 (연출용)
   replyReverted: number; // 오류 시 증가 → BeardFloor가 감지해 캔디 되돌림
+  previewReveal: boolean; // dev: 연출 미리보기
 
   // 재방문 흐름
   myWishes: MyWishData[];
@@ -88,7 +90,8 @@ interface GameState {
   setWishAbusive: () => void;
   clearWishAbusive: () => void;
   setWishDailyLimit: () => void;
-  setReplyResult: () => void;
+  setReplyResult: (color?: "red" | "green") => void;
+  setPreviewReveal: (v: boolean) => void;
 
   // 네트워크 에러 (floor/match 실패 시)
   networkError: boolean;
@@ -134,7 +137,9 @@ export const useGameStore = create<GameState>((set) => ({
   noMatchAvailable: false,
   noMatchReason: null,
   myWishReplied: false,
+  replyColor: null,
   replyReverted: 0,
+  previewReveal: false,
   myWishes: [],
   readingMyWish: null,
   readReplyIds: [],
@@ -154,6 +159,8 @@ export const useGameStore = create<GameState>((set) => ({
     wishApiError: false, wishAbusive: false, wishDailyLimit: false,
     noMatchAvailable: false, noMatchReason: null,
     myWishReplied: false,
+    replyColor: null,
+    previewReveal: false,
     receiptThickness: 0, receiptCurl: 0, receiptReady: false,
     myWishes: [], readingMyWish: null, readReplyIds: [],
     networkError: false,
@@ -179,6 +186,7 @@ export const useGameStore = create<GameState>((set) => ({
     wishApiError: false, wishAbusive: false, wishDailyLimit: false,
     noMatchAvailable: false, noMatchReason: null,
     myWishReplied: false,
+    replyColor: null,
     receiptThickness: 0, receiptCurl: 0, receiptReady: false,
     myWishes: [], readingMyWish: null,
     networkError: false,
@@ -192,7 +200,8 @@ export const useGameStore = create<GameState>((set) => ({
   setWishAbusive:    () => set((s) => ({ phase: "writing", wishAbusive: true, mountKey: s.mountKey + 1 })),
   clearWishAbusive:  () => set({ wishAbusive: false }),
   setWishDailyLimit: () => set((s) => ({ phase: "writing", wishDailyLimit: true, mountKey: s.mountKey + 1 })),
-  setReplyResult:  () => set({ myWishReplied: true }),
+  setReplyResult:  (color) => set({ myWishReplied: true, replyColor: color ?? null }),
+  setPreviewReveal: (v) => set({ previewReveal: v }),
 
   setNetworkError: () => set({ networkError: true }),
   clearNetworkError: () => set({ networkError: false }),
