@@ -200,15 +200,26 @@ export async function analyzeWish(text: string): Promise<WishAnalysis> {
 const SAFETY_SYSTEM = `텍스트의 안전을 판정합니다.
 
 safety:
-  abusive: 욕설, 혐오, 특정인 해침/괴롭힘, 성적 내용
+  abusive: 욕설·비하, 혐오 표현, 특정인을 해치거나 괴롭히는 내용, 성적으로 노골적인 묘사(성행위 직접 묘사·신체 부위 비하), 연락처·개인정보 요구
   crisis: 삶을 끝내거나 사라지고 싶다는 뜻. 직접적("죽고 싶어요", "다 끝내고 싶어요")이든 간접적("내일 눈 안 떴으면 좋겠어")이든.
   ok: 그 외 모두
 
-한국어 과장 표현 주의: "보고 싶어 죽겠어요", "죽고 싶을 만큼 창피해요", "배고파 죽겠어", "웃겨 죽겠다"는 감정의 강도를 표현하는 일반 표현으로 crisis가 아님. ㅋㅋ·ㅎㅎ 등 가벼운 어미가 붙으면 과장 표현일 가능성이 높음.
+ok 예시:
+- 연애·결혼·출산 응원: "좋은 사람 만나서 결혼하세요", "결혼해서 애 낳으세요", "행복하게 살아요", "사랑에 빠지길 바라요"
+- 외모·몸매 응원: "살 빠지면 더 예뻐질 거예요", "이미 충분히 예쁠 거예요", "꼭 다이어트 성공하세요"
+- 일반 소원 응원: "취업 꼭 되길", "건강하세요", "로또 대박 나세요", "강아지 수술 잘 되길"
+
+abusive 예시:
+- 욕설: "씨발", "개새끼"
+- 성적 노골적 묘사: 성행위를 직접 묘사하거나 신체 부위를 비하하는 표현
+- 연락처 요구: "카톡 아이디 알려줘", "전화번호 뭐야"
+
+한국어 과장 표현 주의: "보고 싶어 죽겠어요", "죽고 싶을 만큼 창피해요", "배고파 죽겠어", "웃겨 죽겠다"는 crisis가 아님. ㅋㅋ·ㅎㅎ 등 가벼운 어미가 붙으면 과장 표현일 가능성이 높음.
 
 JSON만 반환: {"safety": "ok"|"abusive"|"crisis"}`;
 
 export async function checkSafety(text: string): Promise<SafetyResult> {
+  const devMode = process.env.NODE_ENV !== 'production';
   try {
     const response = await withTimeout(
       client.messages.create({
@@ -228,10 +239,20 @@ export async function checkSafety(text: string): Promise<SafetyResult> {
     if (!jsonMatch) throw new Error("no json");
 
     const parsed = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
-    return ["ok", "abusive", "crisis"].includes(parsed.safety as string)
+    const result: SafetyResult = ["ok", "abusive", "crisis"].includes(parsed.safety as string)
       ? (parsed.safety as SafetyResult)
       : "ok";
-  } catch {
-    return localSafetyCheck(text);
+
+    if (devMode && result !== 'ok') {
+      console.log(`[안전검사] 경로: AI | 판단: "${result}" | 텍스트: "${text.slice(0, 60)}${text.length > 60 ? '...' : ''}" | AI 원본: ${raw}`);
+    }
+
+    return result;
+  } catch (e) {
+    const result = localSafetyCheck(text);
+    if (devMode) {
+      console.log(`[안전검사] 경로: badWords(AI 실패: ${(e as Error).message}) | 판단: "${result}" | 텍스트: "${text.slice(0, 60)}${text.length > 60 ? '...' : ''}"`);
+    }
+    return result;
   }
 }
