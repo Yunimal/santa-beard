@@ -154,13 +154,13 @@ canvas {
   to   { opacity: 1; transform: translateX(-50%) translateY(0px); }
 }
 
-/* 바닥 수염 근처 안내 문구: 통통 튀기 */
+/* 바닥 수염 근처 안내 문구: 통통 튀기 (화면 중앙 기준 translate(-50%,-50%)) */
 @keyframes floorHintBounce {
-  0%   { transform: translateX(-50%) translateY(0px) scale(1); }
-  25%  { transform: translateX(-50%) translateY(-6px) scale(1.07); }
-  55%  { transform: translateX(-50%) translateY(2px) scale(0.96); }
-  75%  { transform: translateX(-50%) translateY(-3px) scale(1.03); }
-  100% { transform: translateX(-50%) translateY(0px) scale(1); }
+  0%   { transform: translate(-50%, -50%) scale(1); }
+  25%  { transform: translate(-50%, calc(-50% - 6px)) scale(1.07); }
+  55%  { transform: translate(-50%, calc(-50% + 2px)) scale(0.96); }
+  75%  { transform: translate(-50%, calc(-50% - 3px)) scale(1.03); }
+  100% { transform: translate(-50%, -50%) scale(1); }
 }
 
 /* 뽑기 응원 문구: 튀어나오며 살짝 흔들림 (부모 wrapper가 중앙 배치) */
