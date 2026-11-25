@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { useControls } from "leva";
 import { useGameStore } from "@/stores/gameStore";
-import { startReplyReveal, resetReplyReveal, revealParams } from "@/lib/replyRevealStore";
+import { startReplyReveal, resetReplyReveal, revealParams, startDismissReveal } from "@/lib/replyRevealStore";
 import { playReceipt } from "@/lib/sfxAudio";
 import { devLog } from "@/lib/devMode";
 
@@ -18,6 +17,7 @@ export function ReplyRevealOverlay() {
 
   const [showText,    setShowText]    = useState(false);
   const [dismissable, setDismissable] = useState(false);
+  const [dismissing,  setDismissing]  = useState(false);
 
   const finishedRef   = useRef(false);
   const replyColorRef = useRef(replyColor);
@@ -28,12 +28,17 @@ export function ReplyRevealOverlay() {
   const handleFinish = () => {
     if (finishedRef.current) return;
     finishedRef.current = true;
-    if (!useGameStore.getState().previewReveal) {
-      // 연출 완료 → 카메라·표정·마무리는 HomeClient revealCompleted 구독에서 처리
-      useGameStore.getState().completeReveal();
-    } else {
-      useGameStore.getState().setPreviewReveal(false);
-    }
+    devLog("[연출] 탭 → 페이드아웃 시작");
+    setDismissing(true);
+    startDismissReveal();
+    setTimeout(() => {
+      devLog("[연출] 페이드아웃 끝 → 카메라 이동 시작");
+      if (!useGameStore.getState().previewReveal) {
+        useGameStore.getState().completeReveal();
+      } else {
+        useGameStore.getState().setPreviewReveal(false);
+      }
+    }, 300);
   };
   const handleFinishRef = useRef(handleFinish);
   useEffect(() => { handleFinishRef.current = handleFinish; });
@@ -42,6 +47,7 @@ export function ReplyRevealOverlay() {
     if (!isActive) {
       setShowText(false);
       setDismissable(false);
+      setDismissing(false);
       finishedRef.current = false;
       resetReplyReveal();
       return;
@@ -63,10 +69,6 @@ export function ReplyRevealOverlay() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive]);
 
-  const { revealDim } = useControls("연출 배경", {
-    revealDim: { value: 0.08, min: 0, max: 0.5, step: 0.01, label: "어둡기" },
-  });
-
   const handleTap = () => {
     if (dismissable) handleFinishRef.current();
   };
@@ -80,19 +82,16 @@ export function ReplyRevealOverlay() {
         position:      "fixed",
         inset:         0,
         zIndex:        480,
-        pointerEvents: dismissable ? "auto" : "none",
-        cursor:        dismissable ? "pointer" : "default",
+        pointerEvents: (dismissable && !dismissing) ? "auto" : "none",
+        cursor:        (dismissable && !dismissing) ? "pointer" : "default",
       }}
     >
-      {/* 반투명 배경 */}
-      <div style={{ position: "absolute", inset: 0, background: `rgba(0,0,0,${revealDim})` }} />
-
-      {/* 텍스트: 수염 아래, 화면 가운데보다 살짝 아래 */}
+      {/* 텍스트: 수염 아래, 화면 가운데보다 살짝 아래 (어둡기 막은 HUD WebGL 씬에서 처리) */}
       {showText && (
         <div
           style={{
             position:         "absolute",
-            top:              "58%",
+            top:              "calc(58% + var(--reveal-offset-y, 5.0%))",
             left:             "50%",
             transform:        "translate(-50%, -50%)",
             display:          "flex",
@@ -102,6 +101,8 @@ export function ReplyRevealOverlay() {
             pointerEvents:    "none",
             userSelect:       "none",
             WebkitUserSelect: "none" as React.CSSProperties["WebkitUserSelect"],
+            opacity:          dismissing ? 0 : 1,
+            transition:       "opacity 0.3s ease-out",
           }}
         >
           {/* 강화 성공! — 세 레이어: 검정 외곽선 + 금속 금 그라데이션 + 반짝임 */}

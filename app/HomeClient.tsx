@@ -466,7 +466,7 @@ function CameraController({
   const revealCompletedForCam = useGameStore((s) => s.revealCompleted);
   useEffect(() => {
     if (!revealCompletedForCam || !controls) return;
-    devLog("[연출 완료 1/4] 카메라 산타로 이동");
+    devLog("[연출] 카메라 이동 시작");
     goToSantaRef.current();
   // goToSantaRef는 ref이므로 deps 불필요; controls 변경 시 재실행
   // eslint-disable-next-line react-hooks/exhaustive-deps
