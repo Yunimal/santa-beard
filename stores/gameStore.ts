@@ -52,6 +52,7 @@ interface GameState {
   replyColor: "red" | "green" | null; // 성공 답장 색상 (연출용)
   replyReverted: number; // 오류 시 증가 → BeardFloor가 감지해 캔디 되돌림
   previewReveal: boolean; // dev: 연출 미리보기
+  revealCompleted: boolean; // 연출 탭 완료 → 카메라·표정·마무리 트리거
 
   // 재방문 흐름
   myWishes: MyWishData[];
@@ -92,6 +93,7 @@ interface GameState {
   setWishDailyLimit: () => void;
   setReplyResult: (color?: "red" | "green") => void;
   setPreviewReveal: (v: boolean) => void;
+  completeReveal: () => void;
 
   // 네트워크 에러 (floor/match 실패 시)
   networkError: boolean;
@@ -140,6 +142,7 @@ export const useGameStore = create<GameState>((set) => ({
   replyColor: null,
   replyReverted: 0,
   previewReveal: false,
+  revealCompleted: false,
   myWishes: [],
   readingMyWish: null,
   readReplyIds: [],
@@ -161,6 +164,7 @@ export const useGameStore = create<GameState>((set) => ({
     myWishReplied: false,
     replyColor: null,
     previewReveal: false,
+    revealCompleted: false,
     receiptThickness: 0, receiptCurl: 0, receiptReady: false,
     myWishes: [], readingMyWish: null, readReplyIds: [],
     networkError: false,
@@ -187,6 +191,7 @@ export const useGameStore = create<GameState>((set) => ({
     noMatchAvailable: false, noMatchReason: null,
     myWishReplied: false,
     replyColor: null,
+    revealCompleted: false,
     receiptThickness: 0, receiptCurl: 0, receiptReady: false,
     myWishes: [], readingMyWish: null,
     networkError: false,
@@ -211,6 +216,7 @@ export const useGameStore = create<GameState>((set) => ({
   })),
   setReplyResult:  (color) => set({ myWishReplied: true, replyColor: color ?? null }),
   setPreviewReveal: (v) => set({ previewReveal: v }),
+  completeReveal: () => set({ revealCompleted: true }),
 
   setNetworkError: () => set({ networkError: true }),
   clearNetworkError: () => set({ networkError: false }),

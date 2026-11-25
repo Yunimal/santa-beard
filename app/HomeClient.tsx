@@ -334,6 +334,8 @@ function CameraController({
   const { camera, controls, size } = useThree();
   const phase = useGameStore((s) => s.phase);
   const prevPhaseRef = useRef<GamePhase>(phase);
+  // 연출 완료 후 goToSanta 를 외부에서 호출하기 위한 ref
+  const goToSantaRef = useRef<(duration?: number) => void>(() => {});
 
   const transRef = useRef({
     active:      false,
@@ -406,6 +408,8 @@ function CameraController({
       tr.active = true;
       orb.enabled = false;
     };
+    // 연출 완료 콜백에서 사용하기 위해 최신 클로저를 ref에 저장
+    goToSantaRef.current = goToSanta;
 
     if (phase === "floor" || phase === "revisit") {
       const tr = transRef.current;
@@ -437,11 +441,8 @@ function CameraController({
       // 수염 뽑힌 뒤: 원래 산타 거리로 복귀
       goToSanta(1.0);
     } else if (phase === "replied") {
-      // isRevealPending(): API 성공 직후 세팅 (sendReply() 타이밍 무관)
-      // myWishReplied: 늦은 API 응답 대비 2중 체크
-      if (!isRevealPending() && !useGameStore.getState().myWishReplied) {
-        goToSanta();
-      }
+      // 카메라는 연출 탭 완료(revealCompleted) 시 아래 useEffect에서 이동
+      // 연출 없는 경우(myWishReplied=false)도 카메라 이동 없이 대기 → advanceToFinish 후 init effect가 위치 보정
     } else if (phase === "sending_reply") {
       nudgeRef.current.active = false;
       orb.enabled = false;
@@ -460,6 +461,16 @@ function CameraController({
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
+
+  // 연출 탭 완료 → 카메라 산타로 이동
+  const revealCompletedForCam = useGameStore((s) => s.revealCompleted);
+  useEffect(() => {
+    if (!revealCompletedForCam || !controls) return;
+    devLog("[연출 완료 1/4] 카메라 산타로 이동");
+    goToSantaRef.current();
+  // goToSantaRef는 ref이므로 deps 불필요; controls 변경 시 재실행
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealCompletedForCam, controls]);
 
   // 전환 애니메이션 + 즉시 이동 버튼
   useFrame((_, delta) => {
@@ -1062,21 +1073,36 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
 
   const dingDelayRef = useRef(0.3);
 
-  // "replied": 인자한 웃음 → 카메라 전환 완료 후 띵 → 마무리로
+  // "replied": 연출 없는 경우(myWishReplied=false)만 기존 흐름 처리
+  //   연출 있는 경우(myWishReplied=true): 아래 revealCompleted useEffect에서 처리
   useEffect(() => {
     if (phase !== "replied") return;
+    if (useGameStore.getState().myWishReplied) {
+      devLog("[replied] 연출 대기 — revealCompleted 구독에서 카메라·표정·마무리 처리");
+      return;
+    }
+    devLog("[replied] 연출 없음 — 기존 흐름 (카메라 이동은 finish init effect에서)");
     setExpression("happy");
     const t0 = setTimeout(() => playHappyDing(), 1500 + dingDelayRef.current * 1000);
     const t1 = setTimeout(() => setExpression("idle"), 2500);
-    // 연출 중(myWishReplied=true)이면 ReplyRevealOverlay가 advanceToFinish()를 처리
     const t2 = setTimeout(() => {
-      if (!useGameStore.getState().myWishReplied) {
-        devLog("마무리로 이동");
-        useGameStore.getState().advanceToFinish();
-      }
+      devLog("[replied] 마무리로 이동 (연출 없음)");
+      useGameStore.getState().advanceToFinish();
     }, 3200);
     return () => { clearTimeout(t0); clearTimeout(t1); clearTimeout(t2); };
   }, [phase]);
+
+  // 연출 탭 완료 → 카메라 산타로 이동 + 표정 + 띵 + 마무리
+  const revealCompleted = useGameStore((s) => s.revealCompleted);
+  useEffect(() => {
+    if (!revealCompleted) return;
+    devLog("[연출 완료 2/4] 표정 happy");
+    setExpression("happy");
+    const t0 = setTimeout(() => { devLog("[연출 완료 3/4] 띵"); playHappyDing(); }, 1500 + dingDelayRef.current * 1000);
+    const t1 = setTimeout(() => setExpression("idle"), 2500);
+    const t2 = setTimeout(() => { devLog("[연출 완료 4/4] 마무리로 이동"); useGameStore.getState().advanceToFinish(); }, 3200);
+    return () => { clearTimeout(t0); clearTimeout(t1); clearTimeout(t2); };
+  }, [revealCompleted]);
 
   // 내려놓기 시퀀스 (dismissing phase 전용):
   //   즉시 sad → 카메라 도착 시 띵 → holdTime 유지 → completeDismiss → FinishOverlay

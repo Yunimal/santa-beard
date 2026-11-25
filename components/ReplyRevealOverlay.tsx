@@ -28,7 +28,8 @@ export function ReplyRevealOverlay() {
     if (finishedRef.current) return;
     finishedRef.current = true;
     if (!useGameStore.getState().previewReveal) {
-      useGameStore.getState().advanceToFinish();
+      // 연출 완료 → 카메라·표정·마무리는 HomeClient revealCompleted 구독에서 처리
+      useGameStore.getState().completeReveal();
     } else {
       useGameStore.getState().setPreviewReveal(false);
     }
@@ -98,21 +99,41 @@ export function ReplyRevealOverlay() {
             WebkitUserSelect: "none" as React.CSSProperties["WebkitUserSelect"],
           }}
         >
-          {/* 강화 성공! — 금색 + 검정 테두리 */}
+          {/* 강화 성공! — 두 레이어로 외곽 테두리 (text-stroke 겹침 문제 해결) */}
           <div
             style={{
-              fontFamily:       "'Pretendard Variable', 'Pretendard', var(--font-geist-sans), sans-serif",
-              fontWeight:       900,
-              fontSize:         "clamp(36px, 10vw, 52px)",
-              color:            "#f8d840",
-              WebkitTextStroke: "2px rgba(0,0,0,0.88)",
-              textShadow:       "0 0 22px rgba(255,210,60,0.9), 0 0 44px rgba(255,160,0,0.55)",
-              animation:        "replyRevealPang 0.5s cubic-bezier(0.17,0.67,0.44,1.4) forwards",
-              letterSpacing:    "-0.02em",
-              whiteSpace:       "nowrap",
+              position:      "relative",
+              display:       "inline-block",
+              fontFamily:    "'Pretendard Variable', 'Pretendard', var(--font-geist-sans), sans-serif",
+              fontWeight:    900,
+              fontSize:      "clamp(36px, 10vw, 52px)",
+              letterSpacing: "-0.02em",
+              lineHeight:    1,
+              whiteSpace:    "nowrap",
+              animation:     "replyRevealPang 0.5s cubic-bezier(0.17,0.67,0.44,1.4) forwards",
             } as React.CSSProperties}
           >
-            강화 성공!
+            {/* 뒤 레이어: 검정 외곽선 */}
+            <span
+              aria-hidden
+              style={{
+                position:         "absolute",
+                top:              0,
+                left:             0,
+                color:            "black",
+                WebkitTextStroke: "8px black",
+                userSelect:       "none",
+                WebkitUserSelect: "none" as React.CSSProperties["WebkitUserSelect"],
+              } as React.CSSProperties}
+            >강화 성공!</span>
+            {/* 앞 레이어: 금색 글씨 */}
+            <span
+              style={{
+                position:   "relative",
+                color:      "#f8d840",
+                textShadow: "0 0 22px rgba(255,210,60,0.9), 0 0 44px rgba(255,160,0,0.55)",
+              }}
+            >강화 성공!</span>
           </div>
 
           {/* Christmas Beard +1 — 빨강→초록 그라데이션 + 은은한 glow */}
