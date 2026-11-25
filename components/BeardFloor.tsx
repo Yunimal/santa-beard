@@ -16,6 +16,7 @@ import { devLog } from "@/lib/devMode";
 import { retryFetch } from "@/lib/networkUtils";
 import { startMurmur, stopMurmur, setMurmurVolume, murmurParams } from "@/lib/murmurAudio";
 import { setMurmurScreenPos, startMurmurEnvelope } from "@/lib/murmurOverlayStore";
+import { onGlowFlashRequest } from "@/lib/floorHintSignal";
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 
@@ -656,7 +657,8 @@ export function BeardFloor() {
   }, [allFloorStrands, selectedWish, floorSpread, floorPeakH, hillWidth]);
 
   // selectedDatum ref (useFrame 접근용)
-  const selectedDatumRef = useRef<FloorStrand | null>(null);
+  const selectedDatumRef  = useRef<FloorStrand | null>(null);
+  const hintFlashRef      = useRef<{ active: boolean; t: number }>({ active: false, t: 0 });
   useEffect(() => { selectedDatumRef.current = selectedDatum; }, [selectedDatum]);
 
   // 카메라 넛지용 위치 갱신 (일반 floor)
@@ -799,6 +801,11 @@ export function BeardFloor() {
     selectedMat.emissive.set(SEL_EMISSIVE);
   }, [mountKey, selectedMat]);
 
+  // 바닥 힌트 → 선택 수염 반짝임 요청
+  useEffect(() => onGlowFlashRequest(() => {
+    hintFlashRef.current = { active: true, t: 0 };
+  }), []);
+
   useEffect(() => {
     if (!selectedDatum) return;
     const d = selectedDatum;
@@ -841,6 +848,13 @@ export function BeardFloor() {
         selectedMat.emissiveIntensity = baseIntensity * (1 - fadeT);
       } else {
         selectedMat.emissiveIntensity = baseIntensity;
+      }
+      // 힌트 반짝임: arch pulse (sin 한 주기)
+      const hf = hintFlashRef.current;
+      if (hf.active) {
+        hf.t = Math.min(1, hf.t + delta / 0.55);
+        selectedMat.emissiveIntensity += Math.sin(hf.t * Math.PI) * 5;
+        if (hf.t >= 1) hf.active = false;
       }
     }
 

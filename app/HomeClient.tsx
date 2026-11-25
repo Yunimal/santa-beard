@@ -18,6 +18,7 @@ import { ReplyLetterOverlay } from "@/components/ReplyLetterOverlay";
 import { CrisisOverlay } from "@/components/CrisisOverlay";
 import { HudStrand } from "@/components/HudStrand";
 import { PullCoachOverlay } from "@/components/PullCoachOverlay";
+import { FloorHintOverlay } from "@/components/FloorHintOverlay";
 import { overlayStore } from "@/stores/overlayStore";
 import { useGameStore, type GamePhase, type MyWishData } from "@/stores/gameStore";
 import {
@@ -1269,6 +1270,7 @@ export function HomeClient({ shareFrom }: HomeClientProps) {
       <ReplyLetterOverlay />
       <WishCrisisOverlay />
       <PullCoachOverlay urgentThresholdSec={urgentThresholdSec} />
+      <FloorHintOverlay />
       <StrandInfoCard />
       <Canvas camera={{ position: [0, 0.5, 5] }}>
         <EnvLighting />
